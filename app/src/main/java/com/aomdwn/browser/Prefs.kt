@@ -43,6 +43,12 @@ object Prefs {
     fun blockSiteNotifs(c: Context) = sp(c).getBoolean("block_site_notifs", true)
     fun setBlockSiteNotifs(c: Context, v: Boolean) = sp(c).edit().putBoolean("block_site_notifs", v).apply()
 
+    fun biometric(c: Context) = sp(c).getBoolean("biometric", false)
+    fun setBiometric(c: Context, v: Boolean) = sp(c).edit().putBoolean("biometric", v).apply()
+
+    fun stripTracking(c: Context) = sp(c).getBoolean("strip_tracking", true)
+    fun setStripTracking(c: Context, v: Boolean) = sp(c).edit().putBoolean("strip_tracking", v).apply()
+
     fun searchUrl(c: Context, q: String): String = when (engine(c)) {
         "yahoo" -> "https://search.yahoo.com/search?p=" + android.net.Uri.encode(q)
         "duckduckgo" -> "https://duckduckgo.com/?q=" + android.net.Uri.encode(q)

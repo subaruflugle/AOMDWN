@@ -59,11 +59,13 @@ class SettingsActivity : AppCompatActivity() {
         switchRow(col, getString(R.string.reader), Prefs.reader(this)) { Prefs.setReader(this, it) }
         switchRow(col, getString(R.string.dark_sites), Prefs.darkSites(this)) { Prefs.setDarkSites(this, it) }
         switchRow(col, getString(R.string.block_images), Prefs.blockImages(this)) { Prefs.setBlockImages(this, it) }
+        switchRow(col, getString(R.string.strip_tracking), Prefs.stripTracking(this)) { Prefs.setStripTracking(this, it) }
 
         title(col, getString(R.string.privacy))
         switchRow(col, getString(R.string.adblock), Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
         switchRow(col, getString(R.string.cookies), Prefs.cookies(this)) { Prefs.setCookies(this, it) }
         switchRow(col, getString(R.string.clear_on_exit), Prefs.clearOnExit(this)) { Prefs.setClearOnExit(this, it) }
+        switchRow(col, getString(R.string.biometric), Prefs.biometric(this)) { Prefs.setBiometric(this, it) }
         switchRow(col, getString(R.string.block_popups), Prefs.blockPopups(this)) { Prefs.setBlockPopups(this, it) }
         switchRow(col, getString(R.string.block_redirects), Prefs.blockRedirects(this)) { Prefs.setBlockRedirects(this, it) }
         switchRow(col, getString(R.string.block_site_notifs), Prefs.blockSiteNotifs(this)) { Prefs.setBlockSiteNotifs(this, it) }

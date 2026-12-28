@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         newTab(null, false)
         handleIntent(intent)
+        if (Prefs.biometric(this)) requireUnlock()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -337,6 +338,33 @@ class MainActivity : AppCompatActivity() {
         return b
     }
 
+    private fun requireUnlock() {
+        try {
+            val prompt = androidx.biometric.BiometricPrompt(
+                this,
+                androidx.core.content.ContextCompat.getMainExecutor(this),
+                object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                        if (errorCode == androidx.biometric.BiometricPrompt.ERROR_USER_CANCELED ||
+                            errorCode == androidx.biometric.BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                            errorCode == androidx.biometric.BiometricPrompt.ERROR_CANCELED) {
+                            finish()
+                        }
+                    }
+                }
+            )
+            val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                .setTitle("AOMDWN")
+                .setSubtitle("افتح التطبيق بالبصمة")
+                .setNegativeButtonText(getString(R.string.close))
+                .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
+                .build()
+            prompt.authenticate(info)
+        } catch (e: Exception) {
+            // no biometric hardware: let the user in
+        }
+    }
+
     private fun withAlpha(color: Int, alpha: Float): Int {
         val a = (alpha * 255).toInt()
         return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
@@ -404,6 +432,11 @@ class MainActivity : AppCompatActivity() {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
                     return true
                 }
+                val cleaned = cleanUrl(u)
+                if (cleaned != u) {
+                    view.loadUrl(cleaned)
+                    return true
+                }
                 if (Prefs.blockRedirects(this@MainActivity)) {
                     val newHost = hostOf(u)
                     val quick = System.currentTimeMillis() - lastLoadAt < 1800
@@ -447,6 +480,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun tab(): Tab = tabs[current]
+
+    private fun cleanUrl(url: String): String {
+        if (!Prefs.stripTracking(this)) return url
+        return runCatching {
+            val u = Uri.parse(url)
+            val junk = listOf("utm_source","utm_medium","utm_campaign","utm_term","utm_content",
+                "fbclid","gclid","yclid","msclkid","mc_eid","igshid","si","ref_src","ref_url")
+            val keep = u.queryParameterNames.filter { it !in junk }
+            if (keep.size == u.queryParameterNames.size) url
+            else {
+                val q = keep.joinToString("&") { k -> k + "=" + (u.getQueryParameter(k) ?: "") }
+                u.buildUpon().encodedQuery(q.ifEmpty { null }).build().toString()
+            }
+        }.getOrDefault(url)
+    }
 
     private fun hostOf(url: String): String = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
 
@@ -505,11 +553,11 @@ class MainActivity : AppCompatActivity() {
     private fun open(input: String) {
         val q = input.trim()
         if (q.isEmpty()) return
-        val url = when {
+        val url = cleanUrl(when {
             q.startsWith("http://") || q.startsWith("https://") -> q
             q.contains(".") && !q.contains(" ") -> "https://$q"
             else -> Prefs.searchUrl(this, q)
-        }
+        })
         tab().web.loadUrl(url)
         address.setText(url)
         address.clearFocus()
@@ -651,8 +699,30 @@ class MainActivity : AppCompatActivity() {
             .setTitle(getString(R.string.media_found) + " (" + media.size + ")")
             .setItems(labels) { _, which -> chooseQuality(media[which]) }
             .setPositiveButton(getString(R.string.download_all)) { _, _ -> media.forEach { downloadDirect(it) } }
+            .setNeutralButton("خيارات أكتر") { _, _ -> showMediaBulk() }
             .setNegativeButton(getString(R.string.close)) { _, _ -> }
             .show()
+    }
+
+    private fun showMediaBulk() {
+        val images = media.filter { it.kind == "image" }
+        val opts = arrayOf(
+            "نزّل كل الصور (" + images.size + ")",
+            "شابتر مانجا كامل (" + images.size + " صورة بالترتيب)",
+            "تنزيل الكل (" + media.size + ")"
+        )
+        AlertDialog.Builder(this).setTitle("تنزيل بالجملة").setItems(opts) { _, i ->
+            when (i) {
+                0 -> { images.forEach { downloadDirect(it) }; toast("بدأ تنزيل " + images.size + " صورة") }
+                1 -> {
+                    images.forEachIndexed { idx, it ->
+                        Downloads.add(it.url, DlKind.DIRECT, "chapter_" + (idx + 1) + "_" + nameFor(it, DlKind.DIRECT), "auto")
+                    }
+                    toast("بدأ تنزيل الشابتر (" + images.size + " صورة)")
+                }
+                else -> { media.forEach { downloadDirect(it) } }
+            }
+        }.show()
     }
 
     private fun chooseQuality(item: MediaItem) {

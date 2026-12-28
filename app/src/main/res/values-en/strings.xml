@@ -50,4 +50,8 @@
     <string name="block_redirects">Block redirects</string>
     <string name="block_site_notifs">Block site notifications</string>
     <string name="queue">Queued</string>
+    <string name="biometric">App lock (biometrics)</string>
+    <string name="strip_tracking">Strip tracking from links</string>
+    <string name="download_all_images">Download all images</string>
+    <string name="manga_chapter">Download full chapter</string>
 </resources>

@@ -7,7 +7,8 @@ import org.json.JSONObject
 object Backup {
     private val keys = listOf(
         "adblock", "cookies", "font", "engine", "dl_path", "clear_exit",
-        "reader", "dark_sites", "block_images", "block_popups", "block_redirects", "block_site_notifs"
+        "reader", "dark_sites", "block_images", "block_popups", "block_redirects", "block_site_notifs",
+        "biometric", "strip_tracking"
     )
 
     fun exportJson(c: Context): String {

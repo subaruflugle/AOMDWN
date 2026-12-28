@@ -50,4 +50,8 @@
     <string name="block_redirects">منع إعادة التوجيه</string>
     <string name="block_site_notifs">حجب إشعارات المواقع</string>
     <string name="queue">في الطابور</string>
+    <string name="biometric">قفل التطبيق بالبصمة</string>
+    <string name="strip_tracking">شيل أدوات التتبع من اللينكات</string>
+    <string name="download_all_images">نزّل كل الصور</string>
+    <string name="manga_chapter">شابتر مانجا كامل</string>
 </resources>
