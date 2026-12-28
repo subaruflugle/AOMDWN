@@ -108,7 +108,7 @@ object Downloads {
 
     // ---------- direct (DownloadManager handles resume) ----------
     private fun startDirect(c: Context, t: DlTask) {
-        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDOWN" }
+        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDWN" }
         val req = DownloadManager.Request(Uri.parse(t.url))
             .setTitle(t.name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
@@ -291,7 +291,7 @@ object Downloads {
     }
 
     fun saveToPublic(c: Context, bytes: ByteArray, name: String, mime: String) {
-        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDOWN" }
+        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDWN" }
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)

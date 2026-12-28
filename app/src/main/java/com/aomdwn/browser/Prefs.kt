@@ -19,7 +19,7 @@ object Prefs {
     fun engine(c: Context) = sp(c).getString("engine", "google") ?: "google"
     fun setEngine(c: Context, v: String) = sp(c).edit().putString("engine", v).apply()
 
-    fun downloadPath(c: Context) = sp(c).getString("dl_path", "/.AOMDOWN") ?: "/.AOMDOWN"
+    fun downloadPath(c: Context) = sp(c).getString("dl_path", "/.AOMDWN") ?: "/.AOMDWN"
     fun setDownloadPath(c: Context, v: String) = sp(c).edit().putString("dl_path", v).apply()
 
     fun clearOnExit(c: Context) = sp(c).getBoolean("clear_exit", false)

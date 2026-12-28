@@ -27,7 +27,7 @@
     <string name="empty_history">History is empty</string>
     <string name="no_media">No media on this page</string>
     <string name="open_folder">Open folder</string>
-    <string name="saved_in">Everything is saved in /.AOMDOWN</string>
+    <string name="saved_in">Everything is saved in /.AOMDWN</string>
     <string name="clear_on_exit">Clear data on exit</string>
     <string name="desktop_site">Request desktop site</string>
     <string name="find_in_page">Find in page</string>

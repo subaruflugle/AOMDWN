@@ -84,10 +84,12 @@ class SettingsActivity : AppCompatActivity() {
 
         title(col, getString(R.string.general))
         row(col, getString(R.string.language), currentLang()).first.setOnClickListener {
-            val names = arrayOf("العربية", "English")
+            val names = arrayOf("العربية", "English", "Français", "Español", "Türkçe")
+            val tags = arrayOf("ar", "en", "fr", "es", "tr")
             AlertDialog.Builder(this).setTitle(getString(R.string.language))
                 .setItems(names) { _, i ->
-                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(if (i == 0) "ar" else "en"))
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[i]))
+                    recreate()
                 }.show()
         }
         row(col, getString(R.string.stats), "").first.setOnClickListener {
@@ -145,7 +147,9 @@ class SettingsActivity : AppCompatActivity() {
         val l = AppCompatDelegate.getApplicationLocales().toLanguageTags()
         return when {
             l.startsWith("en") -> "English"
-            l.startsWith("ar") -> "العربية"
+            l.startsWith("fr") -> "Français"
+            l.startsWith("es") -> "Español"
+            l.startsWith("tr") -> "Türkçe"
             else -> "العربية"
         }
     }
