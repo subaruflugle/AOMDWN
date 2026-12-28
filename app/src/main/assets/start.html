@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AOMDWN</title>
+<style>
+  :root{
+    --bg:#0B0B0C; --surface:#171718; --text:#FFFFFF; --muted:#9A9A9A;
+    --line:#2C2C2E; --accent:#E53935;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#FFFFFF; --surface:#F1F1F1; --text:#0A0A0A; --muted:#6B6B6B;
+           --line:#D8D8D8; --accent:#1565C0; }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:'Noto Kufi Arabic','Cairo',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  .wrap{padding:4px 16px 14px;max-width:720px;margin:0 auto}
+
+  .top{display:flex;align-items:center;gap:9px;height:38px}
+  .top img{width:26px;height:26px;border-radius:8px;object-fit:cover}
+  .top .name{font-size:13px;font-weight:700;letter-spacing:3px;direction:ltr}
+  .chip{margin-inline-start:auto;display:flex;align-items:center;gap:6px;height:28px;padding:0 11px;
+    border-radius:14px;background:color-mix(in srgb, var(--accent) 14%, transparent);
+    border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    font-size:10.5px;color:var(--accent)}
+  .chip b{font-weight:700;direction:ltr}
+
+  .hero{display:flex;flex-direction:column;align-items:center;margin-top:6px}
+  .hero img{width:84px;height:84px;border-radius:22px;object-fit:cover;border:1px solid var(--line)}
+  .word{margin-top:12px;font-size:21px;font-weight:700;letter-spacing:7px;direction:ltr}
+  .tag{margin-top:7px;font-size:11.5px;color:var(--muted)}
+
+  .search{margin-top:14px;display:flex;align-items:center;gap:9px;height:48px;padding:0 15px;
+    border-radius:24px;background:var(--surface);border:1px solid var(--line)}
+  .search svg{width:17px;height:17px;flex:none;color:var(--muted)}
+  .search .ph{flex:1;font-size:12px;color:var(--muted);text-align:right}
+  .search .globe{color:var(--muted)}
+
+  .grid{margin-top:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px 12px;direction:ltr}
+  .sc{display:flex;flex-direction:column;align-items:center;gap:7px}
+  .sc .box{width:100%;aspect-ratio:1/1;max-width:64px;border-radius:18px;background:var(--surface);
+    border:1px solid var(--line);display:flex;align-items:center;justify-content:center;
+    font-family:'Carlito',system-ui,sans-serif;font-size:15px;font-weight:700;letter-spacing:.5px;direction:ltr}
+  .sc .lb{font-size:9.5px;color:var(--muted)}
+  .sc.add .box{border-style:dashed;color:var(--muted);font-size:22px;font-weight:400}
+
+  .sechead{display:flex;align-items:center;margin-top:18px;font-size:11px;color:var(--muted)}
+  .sechead a{margin-inline-start:auto;color:var(--accent);text-decoration:none;font-size:10.5px}
+  .row{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row .fav{width:30px;height:30px;border-radius:9px;background:var(--surface);border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-family:'Carlito',sans-serif;font-size:10px;font-weight:700}
+  .row .tx{flex:1;min-width:0}
+  .row .tx b{display:block;font-size:11.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tx span{display:block;font-size:9.5px;color:var(--muted);direction:ltr;text-align:right;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .tm{font-size:9.5px;color:var(--muted);font-family:'Carlito',sans-serif;direction:ltr}
+  .empty{font-size:10.5px;color:var(--muted);padding:12px 0}
+
+  .banner{margin-top:14px;display:flex;align-items:center;gap:11px;padding:13px 14px;border-radius:16px;
+    background:color-mix(in srgb, var(--accent) 10%, transparent);
+    border:1px solid color-mix(in srgb, var(--accent) 35%, transparent)}
+  .banner .bi{width:36px;height:36px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    background:color-mix(in srgb, var(--accent) 18%, transparent);color:var(--accent);flex:none}
+  .banner .bt{flex:1}
+  .banner .bt b{display:block;font-size:12px;font-weight:700}
+  .banner .bt span{display:block;font-size:10px;color:var(--muted);margin-top:2px}
+  .banner .go{color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <img src="icon.png" alt="">
+    <div class="word">AOMDWN</div>
+    <div class="tag">متصفح خاص، بلا إعلانات، وتنزيل بضغطة</div>
+  </div>
+
+  <div class="search" id="search">
+    <svg class="globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/>
+    </svg>
+    <div class="ph">ابحث في الويب أو اكتب رابط</div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>
+    </svg>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="sechead">آخر الزيارات <a href="#" id="clear">مسح</a></div>
+  <div id="recent"></div>
+
+  <div class="banner" id="banner">
+    <div class="bi">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/>
+      </svg>
+    </div>
+    <div class="bt"><b>الحماية شغّالة</b><span id="saved">إعلانات اتمنعت من أول ما ثبّت التطبيق</span></div>
+    <div class="go">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M15 6l-6 6 6 6"/>
+      </svg>
+    </div>
+  </div>
+</div>
+
+<script>
+function esc(s){ return (s||'').replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+function host(u){ try { return new URL(u).host.replace(/^www\./,''); } catch(e){ return u; } }
+function initials(u){ var h = host(u); return (h.split('.')[0]||'?').slice(0,2).toUpperCase(); }
+
+function render(data){
+  var bEl = document.getElementById('blocked'); if (bEl) bEl.textContent = data.blocked || 0;
+  if (data.savedLabel) document.getElementById('saved').textContent = data.savedLabel;
+
+  var g = document.getElementById('grid');
+  g.innerHTML = '';
+  (data.shortcuts || []).forEach(function(s){
+    var a = document.createElement('div');
+    a.className = 'sc';
+    a.innerHTML = '<div class="box">' + esc(s.label) + '</div><div class="lb">' + esc(s.name) + '</div>';
+    a.onclick = function(){ AOMDWN.open(s.url); };
+    g.appendChild(a);
+  });
+  var add = document.createElement('div');
+  add.className = 'sc add';
+  add.innerHTML = '<div class="box">+</div><div class="lb">إضافة</div>';
+  add.onclick = function(){ AOMDWN.addShortcut(); };
+  g.appendChild(add);
+
+  var r = document.getElementById('recent');
+  var list = data.recent || [];
+  if (!list.length) { r.innerHTML = '<div class="empty">لسه مفيش زيارات</div>'; return; }
+  r.innerHTML = '';
+  list.forEach(function(it){
+    var d = document.createElement('div');
+    d.className = 'row';
+    d.innerHTML = '<div class="tx"><b>' + esc(it.title || host(it.url)) + '</b><span>' + esc(host(it.url)) + '</span></div>' +
+                  '<div class="tm">' + esc(it.time || '') + '</div>' +
+                  '<div class="fav">' + esc(initials(it.url)) + '</div>';
+    d.onclick = function(){ AOMDWN.open(it.url); };
+    r.appendChild(d);
+  });
+}
+
+document.getElementById('search').onclick = function(){ AOMDWN.focusAddress(); };
+document.getElementById('clear').onclick = function(e){ e.preventDefault(); AOMDWN.clearRecent(); };
+document.getElementById('banner').onclick = function(){ AOMDWN.openSettings(); };
+
+function boot(){ try { render(JSON.parse(AOMDWN.data())); } catch(e) { render({}); } }
+window.addEventListener('load', boot);
+setTimeout(boot, 250);
+</script>
+</body>
+</html>

@@ -1,7 +1,6 @@
 package com.aomdwn.browser
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
@@ -44,6 +43,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONArray
 import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
@@ -53,9 +53,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var address: EditText
     private lateinit var progress: ProgressBar
     private lateinit var tabBadge: TextView
-    private lateinit var shield: TextView
+    private lateinit var bottomBadge: TextView
+    private val shieldLabels = ArrayList<TextView>()
+    private lateinit var shieldChip: LinearLayout
     private lateinit var fab: ImageView
     private lateinit var incognitoBar: TextView
+    private lateinit var barHome: LinearLayout
+    private lateinit var barBrowse: LinearLayout
 
     private val tabs = ArrayList<Tab>()
     private var current = 0
@@ -66,7 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var lastLoadAt: Long = 0L
     private var isFullscreen = false
 
-    inner class Tab(var url: String = "about:blank", var incognito: Boolean = false) {
+    inner class Tab(var url: String = START, var incognito: Boolean = false) {
         lateinit var web: WebView
         var title: String = ""
     }
@@ -97,7 +101,7 @@ class MainActivity : AppCompatActivity() {
         val data = i?.data?.toString()
         val text = i?.getStringExtra(Intent.EXTRA_TEXT)
         when {
-            data != null -> open(data)
+            data != null && !data.contains("start.html") -> open(data)
             text != null -> open(text)
         }
     }
@@ -106,61 +110,11 @@ class MainActivity : AppCompatActivity() {
     private fun buildUi() {
         root = FrameLayout(this)
         root.setBackgroundColor(Pal.bg(this))
-
         val column = LinearLayout(this)
         column.orientation = LinearLayout.VERTICAL
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
 
-        val bar = LinearLayout(this)
-        bar.orientation = LinearLayout.HORIZONTAL
-        bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(6), dp(6), dp(6), dp(4))
-        bar.setBackgroundColor(Pal.bg(this))
-
-        bar.addView(iconButton(R.drawable.ic_back) { goBack() })
-        bar.addView(iconButton(R.drawable.ic_forward) { goForward() })
-
-        val urlWrap = LinearLayout(this)
-        urlWrap.orientation = LinearLayout.HORIZONTAL
-        urlWrap.gravity = Gravity.CENTER_VERTICAL
-        urlWrap.setBackgroundColor(Pal.surface(this))
-        val lp = LinearLayout.LayoutParams(0, dp(40), 1f)
-        lp.setMargins(dp(6), 0, dp(6), 0)
-        urlWrap.layoutParams = lp
-
-        shield = TextView(this)
-        shield.text = "0"
-        shield.setTextColor(Pal.accent(this))
-        shield.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        shield.setPadding(dp(10), 0, dp(4), 0)
-        shield.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
-        urlWrap.addView(shield)
-
-        address = EditText(this)
-        address.hint = getString(R.string.search_hint)
-        address.setTextColor(Pal.text(this))
-        address.setHintTextColor(Pal.muted(this))
-        address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-        address.background = null
-        address.isSingleLine = true
-        address.inputType = InputType.TYPE_TEXT_VARIATION_URI
-        address.imeOptions = EditorInfo.IME_ACTION_GO
-        address.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_GO) { open(address.text.toString()); true } else false
-        }
-        urlWrap.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
-        bar.addView(urlWrap)
-
-        tabBadge = TextView(this)
-        tabBadge.text = "1"
-        tabBadge.setTextColor(Pal.text(this))
-        tabBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-        tabBadge.setPadding(dp(8), dp(4), dp(8), dp(4))
-        tabBadge.setOnClickListener { showTabs() }
-        bar.addView(tabBadge)
-
-        bar.addView(iconButton(R.drawable.ic_menu) { showMenu(it) })
-        column.addView(bar)
+        column.addView(buildTopBars())
 
         incognitoBar = TextView(this)
         incognitoBar.text = getString(R.string.incognito_on)
@@ -186,6 +140,7 @@ class MainActivity : AppCompatActivity() {
 
         container = FrameLayout(this)
         column.addView(container, LinearLayout.LayoutParams(-1, 0, 1f))
+        column.addView(buildBottomBar())
 
         fab = ImageView(this)
         fab.setImageResource(R.drawable.ic_download)
@@ -200,10 +155,175 @@ class MainActivity : AppCompatActivity() {
         fab.setOnClickListener { showMediaSheet() }
         val fabLp = FrameLayout.LayoutParams(dp(58), dp(58))
         fabLp.gravity = Gravity.BOTTOM or Gravity.END
-        fabLp.setMargins(0, 0, dp(16), dp(24))
+        fabLp.setMargins(0, 0, dp(16), dp(84))
         root.addView(fab, fabLp)
 
         setContentView(root)
+    }
+
+    private fun buildTopBars(): View {
+        val host = FrameLayout(this)
+        val h = dp(52)
+
+        // home header: app name + blocked chip
+        barHome = LinearLayout(this)
+        barHome.orientation = LinearLayout.HORIZONTAL
+        barHome.gravity = Gravity.CENTER_VERTICAL
+        barHome.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        barHome.setPadding(dp(14), dp(8), dp(14), dp(8))
+        val logo = ImageView(this)
+        logo.setImageResource(R.mipmap.ic_launcher)
+        barHome.addView(logo, LinearLayout.LayoutParams(dp(26), dp(26)))
+        val name = TextView(this)
+        name.text = "AOMDWN"
+        name.setTextColor(Pal.text(this))
+        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        name.letterSpacing = 0.2f
+        name.setTypeface(null, android.graphics.Typeface.BOLD)
+        val nameLp = LinearLayout.LayoutParams(-2, -2)
+        nameLp.setMargins(dp(9), 0, 0, 0)
+        barHome.addView(name, nameLp)
+        val spacer = View(this)
+        barHome.addView(spacer, LinearLayout.LayoutParams(0, 1, 1f))
+        barHome.addView(shieldChipView())
+        host.addView(barHome, FrameLayout.LayoutParams(-1, h))
+
+        // browsing bar: url field + tabs + menu
+        barBrowse = LinearLayout(this)
+        barBrowse.orientation = LinearLayout.HORIZONTAL
+        barBrowse.gravity = Gravity.CENTER_VERTICAL
+        barBrowse.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        barBrowse.setPadding(dp(10), dp(8), dp(6), dp(8))
+
+        barBrowse.addView(shieldChipView())
+        val chipLp = LinearLayout.LayoutParams(-2, -2)
+        chipLp.setMargins(0, 0, dp(8), 0)
+        barBrowse.getChildAt(barBrowse.childCount - 1).layoutParams = chipLp
+
+        val field = LinearLayout(this)
+        field.orientation = LinearLayout.HORIZONTAL
+        field.gravity = Gravity.CENTER_VERTICAL
+        val fbg = GradientDrawable()
+        fbg.cornerRadius = dp(20).toFloat()
+        fbg.setColor(Pal.surface(this))
+        fbg.setStroke(dp(1), Pal.line(this))
+        field.background = fbg
+        field.setPadding(dp(10), 0, dp(6), 0)
+
+        val lock = ImageView(this)
+        lock.setImageResource(R.drawable.ic_lock)
+        lock.setColorFilter(Pal.muted(this))
+        field.addView(lock, LinearLayout.LayoutParams(dp(13), dp(13)))
+
+        address = EditText(this)
+        address.hint = getString(R.string.search_hint)
+        address.setTextColor(Pal.text(this))
+        address.setHintTextColor(Pal.muted(this))
+        address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        address.background = null
+        address.isSingleLine = true
+        address.textDirection = View.TEXT_DIRECTION_RTL
+        address.inputType = InputType.TYPE_TEXT_VARIATION_URI
+        address.imeOptions = EditorInfo.IME_ACTION_GO
+        address.setPadding(dp(8), 0, dp(8), 0)
+        address.setOnEditorActionListener { _, action, _ ->
+            if (action == EditorInfo.IME_ACTION_GO) { open(address.text.toString()); true } else false
+        }
+        field.addView(address, LinearLayout.LayoutParams(0, -1, 1f))
+        barBrowse.addView(field, LinearLayout.LayoutParams(0, dp(40), 1f))
+
+        tabBadge = TextView(this)
+        tabBadge.setTextColor(Pal.text(this))
+        tabBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        tabBadge.setPadding(dp(8), 0, dp(2), 0)
+        val tabsIcon = ImageView(this)
+        tabsIcon.setImageResource(R.drawable.ic_tabs)
+        tabsIcon.setColorFilter(Pal.text(this))
+        val tabsBox = LinearLayout(this)
+        tabsBox.orientation = LinearLayout.HORIZONTAL
+        tabsBox.gravity = Gravity.CENTER_VERTICAL
+        tabsBox.addView(tabsIcon, LinearLayout.LayoutParams(dp(19), dp(19)))
+        tabsBox.addView(tabBadge)
+        tabsBox.setOnClickListener { showTabs() }
+        barBrowse.addView(tabsBox)
+
+        barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) })
+        host.addView(barBrowse, FrameLayout.LayoutParams(-1, h))
+        return host
+    }
+
+    private fun shieldChipView(): View {
+        shieldChip = LinearLayout(this)
+        shieldChip.orientation = LinearLayout.HORIZONTAL
+        shieldChip.gravity = Gravity.CENTER_VERTICAL
+        val bg = GradientDrawable()
+        bg.cornerRadius = dp(14).toFloat()
+        bg.setColor(withAlpha(Pal.accent(this), 0.14f))
+        bg.setStroke(dp(1), withAlpha(Pal.accent(this), 0.45f))
+        shieldChip.background = bg
+        shieldChip.setPadding(dp(10), dp(5), dp(10), dp(5))
+        val label = TextView(this)
+        label.text = "محجوب"
+        label.setTextColor(Pal.accent(this))
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        val count = TextView(this)
+        count.text = "0"
+        count.setTextColor(Pal.accent(this))
+        count.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        count.setPadding(dp(4), 0, dp(4), 0)
+        shieldLabels.add(count)
+        val sh = ImageView(this)
+        sh.setImageResource(R.drawable.ic_shield)
+        sh.setColorFilter(Pal.accent(this))
+        shieldChip.addView(label)
+        shieldChip.addView(count)
+        shieldChip.addView(sh, LinearLayout.LayoutParams(dp(13), dp(13)))
+        shieldChip.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
+        return shieldChip
+    }
+
+    private fun buildBottomBar(): View {
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        bar.gravity = Gravity.CENTER_VERTICAL
+        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        bar.setBackgroundColor(Pal.bg(this))
+        bar.setPadding(dp(4), dp(6), dp(4), dp(8))
+        bar.addView(navButton(R.drawable.ic_back) { goBack() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bar.addView(navButton(R.drawable.ic_forward) { goForward() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bar.addView(navButton(R.drawable.ic_home) { goHome() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        val tabsBox = FrameLayout(this)
+        val tabsIcon = ImageView(this)
+        tabsIcon.setImageResource(R.drawable.ic_tabs)
+        tabsIcon.setColorFilter(Pal.text(this))
+        tabsBox.addView(tabsIcon, FrameLayout.LayoutParams(dp(21), dp(21), Gravity.CENTER))
+        bottomBadge = TextView(this)
+        bottomBadge.setTextColor(Pal.text(this))
+        bottomBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
+        bottomBadge.gravity = Gravity.CENTER
+        val bbg = GradientDrawable()
+        bbg.shape = GradientDrawable.OVAL
+        bbg.setColor(Pal.bg(this))
+        bottomBadge.background = bbg
+        val badgeLp = FrameLayout.LayoutParams(dp(15), dp(15))
+        badgeLp.gravity = Gravity.TOP or Gravity.END
+        tabsBox.addView(bottomBadge, badgeLp)
+        tabsBox.setOnClickListener { showTabs() }
+        bar.addView(tabsBox, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        bar.addView(navButton(R.drawable.ic_menu) { showMenu(it) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        return bar
+    }
+
+    private fun navButton(res: Int, onClick: (View) -> Unit): ImageButton {
+        val b = ImageButton(this)
+        b.setImageResource(res)
+        b.background = null
+        b.setColorFilter(Pal.text(this))
+        b.setPadding(dp(10), dp(10), dp(10), dp(10))
+        b.setOnClickListener { onClick(it) }
+        return b
     }
 
     private fun iconButton(res: Int, onClick: (View) -> Unit): ImageButton {
@@ -217,10 +337,17 @@ class MainActivity : AppCompatActivity() {
         return b
     }
 
+    private fun withAlpha(color: Int, alpha: Float): Int {
+        val a = (alpha * 255).toInt()
+        return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+    }
+
     // ---------------- tabs ----------------
+    private fun isHome(t: Tab): Boolean = (t.web.url ?: "").contains("start.html") || t.url == START
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun newTab(url: String?, incognito: Boolean) {
-        val tab = Tab(url ?: "about:blank", incognito)
+        val tab = Tab(url ?: START, incognito)
         val web = WebView(this)
         tab.web = web
         val s: WebSettings = web.settings
@@ -236,7 +363,7 @@ class MainActivity : AppCompatActivity() {
         s.userAgentString = s.userAgentString + " AOMDWN/1.0"
         s.setSupportMultipleWindows(false)
         s.javaScriptCanOpenWindowsAutomatically = false
-        web.setBackgroundColor(if (incognito) Pal.surface(this) else Pal.bg(this))
+        web.setBackgroundColor(Pal.bg(this))
         web.addJavascriptInterface(Bridge(), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -246,7 +373,7 @@ class MainActivity : AppCompatActivity() {
                         if (now != lastBlockedSeen) {
                             Stats.blocked(this@MainActivity, now - lastBlockedSeen)
                             lastBlockedSeen = now
-                            shield.text = now.toString()
+                            updateBlocked()
                         }
                     }
                     return WebResourceResponse("text/plain", "utf-8", null)
@@ -262,9 +389,13 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
-                if (!tab.incognito) db.add(view.title ?: url, url)
-                if (Prefs.darkSites(this@MainActivity)) view.evaluateJavascript(DarkMode.JS, null)
+                tab.url = url
+                if (!tab.incognito && !url.contains("start.html")) db.add(view.title ?: url, url)
+                if (Prefs.darkSites(this@MainActivity) && !url.contains("start.html")) {
+                    view.evaluateJavascript(DarkMode.JS, null)
+                }
                 view.evaluateJavascript(MediaSniffer.JS, null)
+                refreshChrome()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -289,17 +420,13 @@ class MainActivity : AppCompatActivity() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progress.progress = newProgress
                 progress.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
-                if (newProgress == 100) view.evaluateJavascript(MediaSniffer.JS, null)
             }
             override fun onReceivedTitle(view: WebView, title: String?) {
                 tab.title = title ?: ""
-                if (tabs.getOrNull(current) === tab) address.setText(view.url ?: "")
+                if (tabs.getOrNull(current) === tab) refreshChrome()
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                if (Prefs.blockPopups(this@MainActivity)) {
-                    toast("اتمنع نافذة منبثقة")
-                    return false
-                }
+                if (Prefs.blockPopups(this@MainActivity)) toast("اتمنع نافذة منبثقة")
                 return false
             }
             override fun onPermissionRequest(request: PermissionRequest) {
@@ -315,10 +442,7 @@ class MainActivity : AppCompatActivity() {
         current = tabs.size - 1
         container.removeAllViews()
         container.addView(web, FrameLayout.LayoutParams(-1, -1))
-        if (url != null && url != "about:blank") open(url) else {
-            web.loadUrl("about:blank")
-            address.setText("")
-        }
+        if (url != null && url != START) web.loadUrl(url) else web.loadUrl(START)
         refreshChrome()
     }
 
@@ -327,15 +451,26 @@ class MainActivity : AppCompatActivity() {
     private fun hostOf(url: String): String = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
 
     private fun refreshChrome() {
+        val t = tab()
         tabBadge.text = tabs.size.toString()
-        incognitoBar.visibility = if (tab().incognito) View.VISIBLE else View.GONE
-        val u = tab().web.url ?: ""
-        address.setText(if (u == "about:blank") "" else u)
+        bottomBadge.text = tabs.size.toString()
+        incognitoBar.visibility = if (t.incognito) View.VISIBLE else View.GONE
+        val home = isHome(t)
+        barHome.visibility = if (home) View.VISIBLE else View.GONE
+        barBrowse.visibility = if (home) View.GONE else View.VISIBLE
+        val u = t.web.url ?: ""
+        if (!home) address.setText(if (u == "about:blank") "" else u)
+        updateBlocked()
+    }
+
+    private fun updateBlocked() {
+        val n = AdBlocker.count().toString()
+        shieldLabels.forEach { it.text = n }
     }
 
     private fun showTabs() {
         val names = tabs.map { t ->
-            val title = if (t.title.isBlank()) (t.web.url ?: getString(R.string.new_tab)) else t.title
+            val title = if (t.title.isBlank()) (if (isHome(t)) getString(R.string.new_tab) else (t.web.url ?: "")) else t.title
             (if (t.incognito) "◌ " else "") + title
         }.toTypedArray()
         AlertDialog.Builder(this)
@@ -378,6 +513,12 @@ class MainActivity : AppCompatActivity() {
         tab().web.loadUrl(url)
         address.setText(url)
         address.clearFocus()
+        refreshChrome()
+    }
+
+    private fun goHome() {
+        tab().web.loadUrl(START)
+        address.setText("")
     }
 
     private fun goBack() { if (tab().web.canGoBack()) tab().web.goBack() }
@@ -403,7 +544,7 @@ class MainActivity : AppCompatActivity() {
             when (item.itemId) {
                 1 -> newTab(null, false)
                 2 -> newTab(null, true)
-                3 -> toggleReader()
+                3 -> tab().web.evaluateJavascript(Reader.JS, null)
                 4 -> { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() }
                 5 -> { Prefs.setBlockImages(this, !Prefs.blockImages(this)); tab().web.settings.blockNetworkImage = Prefs.blockImages(this); tab().web.reload() }
                 6 -> savePdf()
@@ -429,10 +570,6 @@ class MainActivity : AppCompatActivity() {
             s.userAgentString.replace(" AOMDWN/1.0", "") + " AOMDWN/1.0"
         }
         tab().web.reload()
-    }
-
-    private fun toggleReader() {
-        tab().web.evaluateJavascript(Reader.JS, null)
     }
 
     private fun savePdf() {
@@ -479,6 +616,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun installSite() {
         val url = tab().web.url ?: return
+        if (url.contains("start.html")) return
         val host = hostOf(url).ifEmpty { "AOMDWN" }
         if (Build.VERSION.SDK_INT >= 26) {
             try {
@@ -500,30 +638,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------- media ----------------
-    inner class Bridge {
-        @JavascriptInterface
-        fun onMedia(json: String) {
-            val list = MediaSniffer.parse(json)
-            runOnUiThread {
-                media = list
-                fab.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
-            }
-        }
-
-        @JavascriptInterface
-        fun onReader(json: String) {
-            runCatching {
-                val o = JSONObject(json)
-                val title = o.optString("title", "")
-                val html = o.optString("html", "")
-                runOnUiThread {
-                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity))
-                    tab().web.loadDataWithBaseURL(tab().web.url, page, "text/html", "utf-8", null)
-                }
-            }
-        }
-    }
-
     private fun showMediaSheet() {
         if (media.isEmpty()) { toast(getString(R.string.no_media)); return }
         val labels = media.map { m ->
@@ -542,12 +656,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun chooseQuality(item: MediaItem) {
-        val isHls = item.url.contains(".m3u8")
-        if (!isHls) {
+        if (!item.url.contains(".m3u8")) {
             val opts = arrayOf("الجودة الأصلية", "صوت فقط (M4A)")
             AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                 .setItems(opts) { _, i ->
-                    if (i == 0) downloadDirect(item) else downloadAudio(item)
+                    if (i == 0) downloadDirect(item) else {
+                        Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                        toast(getString(R.string.downloads_started))
+                    }
                 }.show()
             return
         }
@@ -563,9 +679,8 @@ class MainActivity : AppCompatActivity() {
                             toast(getString(R.string.downloads_started))
                         }.show()
                 } else {
-                    val labels = variants.map { it.second }.toTypedArray()
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(labels) { _, i ->
+                        .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
                             Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
                         }
@@ -590,18 +705,137 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadDirect(item: MediaItem) {
-        val name = nameFor(item, DlKind.DIRECT)
-        Downloads.add(item.url, DlKind.DIRECT, name, "auto")
-        toast(getString(R.string.downloads_started))
-    }
-
-    private fun downloadAudio(item: MediaItem) {
-        val name = nameFor(item, DlKind.AUDIO)
-        Downloads.add(item.url, if (item.url.contains(".m3u8")) DlKind.AUDIO else DlKind.AUDIO, name, "auto")
+        Downloads.add(item.url, DlKind.DIRECT, nameFor(item, DlKind.DIRECT), "auto")
         toast(getString(R.string.downloads_started))
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    // ---------------- JS bridge ----------------
+    inner class Bridge {
+        @JavascriptInterface
+        fun onMedia(json: String) {
+            val list = MediaSniffer.parse(json)
+            runOnUiThread {
+                media = list
+                fab.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+
+        @JavascriptInterface
+        fun onReader(json: String) {
+            runCatching {
+                val o = JSONObject(json)
+                val title = o.optString("title", "")
+                val html = o.optString("html", "")
+                runOnUiThread {
+                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity))
+                    tab().web.loadDataWithBaseURL(tab().web.url, page, "text/html", "utf-8", null)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun data(): String = startData()
+
+        @JavascriptInterface
+        fun open(url: String) {
+            runOnUiThread { this@MainActivity.open(url) }
+        }
+
+        @JavascriptInterface
+        fun focusAddress() {
+            runOnUiThread {
+                barHome.visibility = View.GONE
+                barBrowse.visibility = View.VISIBLE
+                address.requestFocus()
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                imm.showSoftInput(address, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
+
+        @JavascriptInterface
+        fun clearRecent() {
+            runOnUiThread {
+                db.clear()
+                tab().web.loadUrl(START)
+            }
+        }
+
+        @JavascriptInterface
+        fun addShortcut() {
+            runOnUiThread { showAddShortcut() }
+        }
+
+        @JavascriptInterface
+        fun openSettings() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }
+    }
+
+    private fun startData(): String {
+        val o = JSONObject()
+        o.put("blocked", AdBlocker.count())
+        val total = Stats.blockedTotal(this)
+        val saved = Stats.human(Stats.savedBytes(this))
+        o.put("savedLabel", "$total إعلان اتمنع · حوالي $saved موفّرة")
+
+        val recent = JSONArray()
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+        val dayFmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val today = dayFmt.format(java.util.Date())
+        val cal = java.util.Calendar.getInstance()
+        cal.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        val yesterday = dayFmt.format(cal.time)
+        db.recent(5).forEach { item ->
+            val row = JSONObject()
+            row.put("title", item.first)
+            row.put("url", item.second)
+            val day = dayFmt.format(java.util.Date(item.third))
+            row.put("time", when (day) {
+                today -> fmt.format(java.util.Date(item.third))
+                yesterday -> "أمس"
+                else -> day.substring(5)
+            })
+            recent.put(row)
+        }
+        o.put("recent", recent)
+        o.put("shortcuts", JSONArray(shortcutsJson()))
+        return o.toString()
+    }
+
+    private fun shortcutsJson(): String =
+        getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE)
+            .getString("shortcuts", DEFAULT_SHORTCUTS) ?: DEFAULT_SHORTCUTS
+
+    private fun showAddShortcut() {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(16), dp(8), dp(16), dp(8))
+        val nameIn = EditText(this)
+        nameIn.hint = "الاسم"
+        val urlIn = EditText(this)
+        urlIn.hint = "https://example.com"
+        urlIn.inputType = InputType.TYPE_TEXT_VARIATION_URI
+        box.addView(nameIn)
+        box.addView(urlIn)
+        AlertDialog.Builder(this).setTitle("اختصار جديد").setView(box)
+            .setPositiveButton("إضافة") { _, _ ->
+                val url = urlIn.text.toString().trim()
+                if (url.isNotEmpty()) {
+                    val label = nameIn.text.toString().trim().ifEmpty { hostOf(url).take(2).uppercase() }
+                    runCatching {
+                        val arr = JSONArray(shortcutsJson())
+                        arr.put(JSONObject().put("label", label).put("name", label).put("url", url))
+                        getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
+                            .putString("shortcuts", arr.toString()).apply()
+                        tab().web.loadUrl(START)
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.close), null)
+            .show()
+    }
 
     override fun onBackPressed() {
         if (tab().web.canGoBack()) tab().web.goBack() else super.onBackPressed()
@@ -614,5 +848,18 @@ class MainActivity : AppCompatActivity() {
             db.clear()
         }
         super.onDestroy()
+    }
+
+    companion object {
+        const val START = "file:///android_asset/start.html"
+        const val DEFAULT_SHORTCUTS = """[
+          {"label":"YT","name":"يوتيوب","url":"https://m.youtube.com"},
+          {"label":"GH","name":"جيت هب","url":"https://github.com"},
+          {"label":"KN","name":"كون","url":"https://kone.app"},
+          {"label":"TG","name":"تليجرام","url":"https://web.telegram.org"},
+          {"label":"FB","name":"فيسبوك","url":"https://m.facebook.com"},
+          {"label":"W","name":"ويكيبيديا","url":"https://ar.m.wikipedia.org"},
+          {"label":"X","name":"إكس","url":"https://x.com"}
+        ]"""
     }
 }

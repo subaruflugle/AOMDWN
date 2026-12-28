@@ -33,5 +33,13 @@ class HistoryDb(context: Context) : SQLiteOpenHelper(context, "history.db", null
         return out
     }
 
+    fun recent(limit: Int): List<Triple<String, String, Long>> {
+        val out = ArrayList<Triple<String, String, Long>>()
+        readableDatabase.rawQuery("SELECT title, url, ts FROM history ORDER BY ts DESC LIMIT ?", arrayOf(limit.toString())).use { c ->
+            while (c.moveToNext()) out.add(Triple(c.getString(0) ?: "", c.getString(1) ?: "", c.getLong(2)))
+        }
+        return out
+    }
+
     fun clear() { writableDatabase.delete("history", null, null) }
 }
