@@ -34,23 +34,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            set -x
             mkdir -p shots
             adb install -r out/AOMDWN.apk
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
-            adb shell am start -n com.aomdwn.browser/.MainActivity
-            sleep 10
-            adb exec-out screencap -p > shots/01-first.png
-            adb shell uiautomator dump /sdcard/ui1.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/ui1.xml shots/ui1.xml || true
-            adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" > shots/focus1.txt || true
-            adb shell am start -a android.intent.action.VIEW -d "https://example.com" -n com.aomdwn.browser/.MainActivity
-            sleep 12
-            adb exec-out screencap -p > shots/02-site.png
-            adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1 || true
-            adb pull /sdcard/ui2.xml shots/ui2.xml || true
+            python3 .github/drive.py
             adb logcat -d > shots/logcat.txt || true
             ls -l shots
 
