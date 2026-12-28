@@ -33,15 +33,15 @@ class HistoryActivity : AppCompatActivity() {
 
         val head = TextView(this)
         head.text = getString(R.string.history)
-        head.setTextColor(Pal.text(this))
+        head.setTextColor(Pal.text(this@HistoryActivity))
         head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
         head.setPadding(dp(6), dp(6), dp(6), dp(10))
         col.addView(head)
 
         val search = EditText(this)
         search.hint = getString(R.string.search_history)
-        search.setTextColor(Pal.text(this))
-        search.setHintTextColor(Pal.muted(this))
+        search.setTextColor(Pal.text(this@HistoryActivity))
+        search.setHintTextColor(Pal.muted(this@HistoryActivity))
         search.setBackgroundColor(Pal.surface(this))
         search.setPadding(dp(12), dp(10), dp(12), dp(10))
         col.addView(search)
@@ -88,12 +88,12 @@ class HistoryActivity : AppCompatActivity() {
                 row.setPadding(dp(10), dp(10), dp(10), dp(10))
                 val t = TextView(this@HistoryActivity)
                 t.text = items[p].second.ifBlank { items[p].third }
-                t.setTextColor(Pal.text(this))
+                t.setTextColor(Pal.text(this@HistoryActivity))
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 t.maxLines = 1
                 val u = TextView(this@HistoryActivity)
                 u.text = items[p].third
-                u.setTextColor(Pal.muted(this))
+                u.setTextColor(Pal.muted(this@HistoryActivity))
                 u.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 u.maxLines = 1
                 row.addView(t); row.addView(u)
