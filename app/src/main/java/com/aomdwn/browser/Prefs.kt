@@ -46,6 +46,9 @@ object Prefs {
     fun biometric(c: Context) = sp(c).getBoolean("biometric", false)
     fun setBiometric(c: Context, v: Boolean) = sp(c).edit().putBoolean("biometric", v).apply()
 
+    fun lang(c: Context) = sp(c).getString("lang", "ar") ?: "ar"
+    fun setLang(c: Context, v: String) = sp(c).edit().putString("lang", v).apply()
+
     fun dlNotif(c: Context) = sp(c).getBoolean("dl_notif", true)
     fun setDlNotif(c: Context, v: Boolean) = sp(c).edit().putBoolean("dl_notif", v).apply()
 

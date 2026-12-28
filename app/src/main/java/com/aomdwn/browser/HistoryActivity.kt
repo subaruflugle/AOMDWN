@@ -17,7 +17,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
-class HistoryActivity : AppCompatActivity() {
+class HistoryActivity : BaseActivity() {
     private lateinit var db: HistoryDb
     private lateinit var list: ListView
     private var items: List<Triple<Long, String, String>> = emptyList()

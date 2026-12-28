@@ -105,12 +105,12 @@ object AdBlocker {
                     tmp.delete()
                     if (n < 500) {
                         clean.delete()
-                        msg = "الملف اللي وصل صغير جدًا ($n سطر) — محتفظت بالقايمة القديمة"
+                        msg = "too_small"
                         continue
                     }
                     runCatching { remoteFile(app).delete() }
                     if (!clean.renameTo(remoteFile(app))) {
-                        msg = "مقدرتش أحفظ القايمة"
+                        msg = "save_failed"
                         continue
                     }
                     count = n

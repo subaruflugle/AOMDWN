@@ -46,7 +46,7 @@ import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var container: FrameLayout
@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appliedLang = Prefs.lang(this)
         db = HistoryDb(this)
         Downloads.init(this)
         AdBlocker.load(this)
@@ -92,6 +93,11 @@ class MainActivity : AppCompatActivity() {
         newTab(null, false)
         handleIntent(intent)
         if (Prefs.biometric(this)) requireUnlock()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appliedLang != Prefs.lang(this)) recreate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -268,7 +274,7 @@ class MainActivity : AppCompatActivity() {
         shieldChip.background = bg
         shieldChip.setPadding(dp(10), dp(5), dp(10), dp(5))
         val label = TextView(this)
-        label.text = "محجوب"
+        label.text = getString(R.string.blocked_chip)
         label.setTextColor(Pal.accent(this))
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         val count = TextView(this)
@@ -381,7 +387,7 @@ class MainActivity : AppCompatActivity() {
             )
             val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                 .setTitle("AOMDWN")
-                .setSubtitle("افتح التطبيق بالبصمة")
+                .setSubtitle(getString(R.string.unlock_sub))
                 .setNegativeButtonText(getString(R.string.close))
                 .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
                 .build()
@@ -468,7 +474,7 @@ class MainActivity : AppCompatActivity() {
                     val quick = System.currentTimeMillis() - lastLoadAt < 1800
                     val crossHost = newHost.isNotEmpty() && lastLoadHost.isNotEmpty() && newHost != lastLoadHost
                     if (!request.hasGesture() && quick && crossHost) {
-                        toast("اتمنع تحويل: " + newHost)
+                        toast(getString(R.string.redirect_blocked, newHost))
                         return true
                     }
                 }
@@ -491,13 +497,13 @@ class MainActivity : AppCompatActivity() {
                 if (tabs.getOrNull(current) === tab) refreshChrome()
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                if (Prefs.blockPopups(this@MainActivity)) toast("اتمنع نافذة منبثقة")
+                if (Prefs.blockPopups(this@MainActivity)) toast(getString(R.string.popup_blocked))
                 return false
             }
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (Prefs.blockSiteNotifs(this@MainActivity)) {
                     request.deny()
-                    toast("اتمنع طلب إذن من الموقع")
+                    toast(getString(R.string.site_perm_blocked))
                 } else {
                     request.grant(request.resources)
                 }
@@ -657,9 +663,9 @@ class MainActivity : AppCompatActivity() {
             val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
             val adapter = tab().web.createPrintDocumentAdapter("AOMDWN")
             pm.print("AOMDWN", adapter, PrintAttributes.Builder().build())
-            toast("اختار «حفظ كـ PDF» من شاشة الطباعة")
+            toast(getString(R.string.pdf_hint))
         } catch (e: Exception) {
-            toast("مش قادر أفتح الطباعة: " + e.message)
+            toast(getString(R.string.pdf_failed, e.message ?: ""))
         }
     }
 
@@ -668,9 +674,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
             } catch (e: Exception) {
-                toast("صورة في صورة مش مدعومة هنا")
+                toast(getString(R.string.pip_unsupported))
             }
-        } else toast("محتاج أندرويد 8 أو أحدث")
+        } else toast(getString(R.string.need_android8))
     }
 
     private fun toggleFullscreen() {
@@ -710,15 +716,16 @@ class MainActivity : AppCompatActivity() {
                     .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
                     .build()
                 sm.requestPinShortcut(shortcut, null)
-                toast("اطلب تثبيت «" + host + "» على الشاشة")
+                toast(getString(R.string.install_shortcut, host))
             } catch (e: Exception) {
-                toast("مش قادر أضيف الاختصار")
+                toast(getString(R.string.shortcut_failed))
             }
-        } else toast("محتاج أندرويد 8 أو أحدث")
+        } else toast(getString(R.string.need_android8))
     }
 
     // ---------------- media ----------------
     private var fabWanted = false
+    private var appliedLang: String = ""
     private var notifAsked = false
 
     private fun syncFab() {
@@ -729,7 +736,7 @@ class MainActivity : AppCompatActivity() {
         if (media.isEmpty()) { toast(getString(R.string.no_media)); return }
         val labels = media.map { m ->
             val kind = when (m.kind) {
-                "video" -> "فيديو"; "audio" -> "صوت"; "image" -> "صورة"; else -> "ملف"
+                "video" -> getString(R.string.kind_video); "audio" -> getString(R.string.kind_audio); "image" -> getString(R.string.kind_image); else -> getString(R.string.kind_file)
             }
             val tail = Uri.parse(m.url).lastPathSegment ?: m.url
             "$kind · " + (if (m.label.isBlank()) tail else m.label)
@@ -738,7 +745,7 @@ class MainActivity : AppCompatActivity() {
             .setTitle(getString(R.string.media_found) + " (" + media.size + ")")
             .setItems(labels) { _, which -> chooseQuality(media[which]) }
             .setPositiveButton(getString(R.string.download_all)) { _, _ -> media.forEach { downloadDirect(it) } }
-            .setNeutralButton("خيارات أكتر") { _, _ -> showMediaBulk() }
+            .setNeutralButton(getString(R.string.more_options)) { _, _ -> showMediaBulk() }
             .setNegativeButton(getString(R.string.close)) { _, _ -> }
             .show()
     }
@@ -746,19 +753,19 @@ class MainActivity : AppCompatActivity() {
     private fun showMediaBulk() {
         val images = media.filter { it.kind == "image" }
         val opts = arrayOf(
-            "نزّل كل الصور (" + images.size + ")",
-            "شابتر مانجا كامل (" + images.size + " صورة بالترتيب)",
-            "تنزيل الكل (" + media.size + ")"
+            getString(R.string.bulk_images, images.size),
+            getString(R.string.bulk_chapter, images.size),
+            getString(R.string.bulk_all, media.size)
         )
-        AlertDialog.Builder(this).setTitle("تنزيل بالجملة").setItems(opts) { _, i ->
+        AlertDialog.Builder(this).setTitle(getString(R.string.bulk_title)).setItems(opts) { _, i ->
             when (i) {
-                0 -> { images.forEach { downloadDirect(it) }; toast("بدأ تنزيل " + images.size + " صورة") }
+                0 -> { images.forEach { downloadDirect(it) }; toast(getString(R.string.images_started, images.size)) }
                 1 -> {
                     maybeAskNotif()
                     images.forEachIndexed { idx, it ->
                         Downloads.add(it.url, DlKind.DIRECT, "chapter_" + (idx + 1) + "_" + nameFor(it, DlKind.DIRECT), "auto")
                     }
-                    toast("بدأ تنزيل الشابتر (" + images.size + " صورة)")
+                    toast(getString(R.string.chapter_started, images.size))
                 }
                 else -> { media.forEach { downloadDirect(it) } }
             }
@@ -767,7 +774,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun chooseQuality(item: MediaItem) {
         if (!item.url.contains(".m3u8")) {
-            val opts = arrayOf("الجودة الأصلية", "صوت فقط (M4A)")
+            val opts = arrayOf(getString(R.string.quality_original), getString(R.string.quality_audio))
             AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                 .setItems(opts) { _, i ->
                     if (i == 0) downloadDirect(item) else {
@@ -777,13 +784,13 @@ class MainActivity : AppCompatActivity() {
                 }.show()
             return
         }
-        toast("بقرا جودات الفيديو…")
+        toast(getString(R.string.reading_qualities))
         Thread {
             val variants = runCatching { Downloads.parseMaster(item.url) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (variants.isEmpty()) {
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(arrayOf("أفضل جودة متاحة", "صوت فقط")) { _, i ->
+                        .setItems(arrayOf(getString(R.string.best_quality), getString(R.string.audio_only))) { _, i ->
                             val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
                             Downloads.add(item.url, kind, nameFor(item, kind), "auto")
                             toast(getString(R.string.downloads_started))
@@ -794,7 +801,7 @@ class MainActivity : AppCompatActivity() {
                             Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
                         }
-                        .setNegativeButton("صوت فقط") { _, _ ->
+                        .setNegativeButton(getString(R.string.audio_only)) { _, _ ->
                             Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
                         }
@@ -842,7 +849,7 @@ class MainActivity : AppCompatActivity() {
                 val title = o.optString("title", "")
                 val html = o.optString("html", "")
                 runOnUiThread {
-                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity))
+                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity), getString(R.string.reader))
                     tab().web.loadDataWithBaseURL(tab().web.url, page, "text/html", "utf-8", null)
                 }
             }
@@ -891,7 +898,7 @@ class MainActivity : AppCompatActivity() {
         o.put("blocked", AdBlocker.count())
         val total = Stats.blockedTotal(this)
         val saved = Stats.human(Stats.savedBytes(this))
-        o.put("savedLabel", "$total إعلان اتمنع · حوالي $saved موفّرة")
+        o.put("savedLabel", getString(R.string.stats_saved_line, total, saved))
 
         val recent = JSONArray()
         val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
@@ -907,7 +914,7 @@ class MainActivity : AppCompatActivity() {
             val day = dayFmt.format(java.util.Date(item.third))
             row.put("time", when (day) {
                 today -> fmt.format(java.util.Date(item.third))
-                yesterday -> "أمس"
+                yesterday -> getString(R.string.yesterday)
                 else -> day.substring(5)
             })
             recent.put(row)
@@ -926,14 +933,14 @@ class MainActivity : AppCompatActivity() {
         box.orientation = LinearLayout.VERTICAL
         box.setPadding(dp(16), dp(8), dp(16), dp(8))
         val nameIn = EditText(this)
-        nameIn.hint = "الاسم"
+        nameIn.hint = getString(R.string.name_label)
         val urlIn = EditText(this)
         urlIn.hint = "https://example.com"
         urlIn.inputType = InputType.TYPE_TEXT_VARIATION_URI
         box.addView(nameIn)
         box.addView(urlIn)
-        AlertDialog.Builder(this).setTitle("اختصار جديد").setView(box)
-            .setPositiveButton("إضافة") { _, _ ->
+        AlertDialog.Builder(this).setTitle(getString(R.string.new_shortcut)).setView(box)
+            .setPositiveButton(getString(R.string.add)) { _, _ ->
                 val url = urlIn.text.toString().trim()
                 if (url.isNotEmpty()) {
                     val label = nameIn.text.toString().trim().ifEmpty { hostOf(url).take(2).uppercase() }

@@ -13,7 +13,7 @@ class DownloadDoneReceiver : BroadcastReceiver() {
         val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
         if (id < 0) return
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
-        var name = "ملف"
+        var name = context.getString(R.string.file_default)
         var ok = true
         var ours = false
         runCatching {

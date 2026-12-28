@@ -18,7 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : BaseActivity() {
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
     private val REQ_EXPORT = 101
     private val REQ_IMPORT = 102
@@ -67,13 +67,17 @@ class SettingsActivity : AppCompatActivity() {
         val adRow = row(col, getString(R.string.update_adblock), adblockSubtitle())
         adRow.first.setOnClickListener {
             adRow.second.text = "…"
-            toast("بيحدّث القايمة…")
+            toast(getString(R.string.adblock_updating))
             AdBlocker.update(this) { ok, n, msg ->
                 runOnUiThread {
                     if (ok) {
-                        toast("اتحدّثت: $n هوست")
+                        toast(getString(R.string.adblock_updated, n))
                     } else {
-                        toast("التحديث فشل: " + (msg ?: "مفيش نت"))
+                        toast(getString(R.string.adblock_failed, when (msg) {
+                            "too_small" -> getString(R.string.adblock_too_small)
+                            "save_failed" -> getString(R.string.adblock_save_failed)
+                            else -> msg ?: getString(R.string.no_net)
+                        }))
                     }
                     adRow.second.text = adblockSubtitle()
                 }
@@ -101,10 +105,11 @@ class SettingsActivity : AppCompatActivity() {
 
         title(col, getString(R.string.general))
         row(col, getString(R.string.language), currentLang()).first.setOnClickListener {
-            val names = arrayOf("العربية", "English", "Français", "Español", "Türkçe")
+            val names = arrayOf(getString(R.string.lang_arabic), "English", "Français", "Español", "Türkçe")
             val tags = arrayOf("ar", "en", "fr", "es", "tr")
             AlertDialog.Builder(this).setTitle(getString(R.string.language))
                 .setItems(names) { _, i ->
+                    Prefs.setLang(this, tags[i])
                     AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[i]))
                     recreate()
                 }.show()
@@ -142,15 +147,15 @@ class SettingsActivity : AppCompatActivity() {
         try {
             if (requestCode == REQ_EXPORT) {
                 contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray()) }
-                toast("تم التصدير")
+                toast(getString(R.string.exported))
             } else if (requestCode == REQ_IMPORT) {
                 val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
                 val n = Backup.importJson(this, text)
-                toast("اتظبط $n إعداد")
+                toast(getString(R.string.imported, n))
                 recreate()
             }
         } catch (e: Exception) {
-            toast("حصلت مشكلة: " + e.message)
+            toast(getString(R.string.error_prefix, e.message ?: ""))
         }
     }
 
@@ -163,19 +168,19 @@ class SettingsActivity : AppCompatActivity() {
     private fun adblockSubtitle(): String {
         val n = AdBlocker.totalCount(this)
         val last = Prefs.adblockLastUpdate(this)
-        if (last <= 0L) return "$n هوست"
+        if (last <= 0L) return getString(R.string.hosts_count, n)
         val d = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
-        return "$n هوست · " + d.format(java.util.Date(last))
+        return getString(R.string.hosts_count_date, n, d.format(java.util.Date(last)))
     }
 
     private fun currentLang(): String {
-        val l = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        val l = Prefs.lang(this)
         return when {
             l.startsWith("en") -> "English"
             l.startsWith("fr") -> "Français"
             l.startsWith("es") -> "Español"
             l.startsWith("tr") -> "Türkçe"
-            else -> "العربية"
+            else -> getString(R.string.lang_arabic)
         }
     }
 

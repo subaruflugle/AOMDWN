@@ -14,7 +14,7 @@ import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
-class DownloadsActivity : AppCompatActivity() {
+class DownloadsActivity : BaseActivity() {
     private lateinit var list: ListView
     private val handler = Handler(Looper.getMainLooper())
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
@@ -42,7 +42,7 @@ class DownloadsActivity : AppCompatActivity() {
         col.addView(head)
 
         val path = TextView(this)
-        path.text = "مسار التنزيل: " + Prefs.downloadPath(this)
+        path.text = getString(R.string.dl_path_prefix) + Prefs.downloadPath(this)
         path.setTextColor(Pal.muted(this))
         path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         path.setPadding(dp(6), 0, dp(6), dp(10))
@@ -75,10 +75,10 @@ class DownloadsActivity : AppCompatActivity() {
                 val sub = TextView(this@DownloadsActivity)
                 val pct = if (t.total > 0) (t.done * 100 / t.total) else 0
                 sub.text = when (t.status) {
-                    DlStatus.DONE -> "خلص · " + Stats.human(t.total)
-                    DlStatus.FAILED -> "فشل · " + (t.error ?: "")
-                    DlStatus.PAUSED -> "متوقف · " + pct + "%"
-                    DlStatus.QUEUED -> "في الطابور"
+                    DlStatus.DONE -> getString(R.string.status_done) + Stats.human(t.total)
+                    DlStatus.FAILED -> getString(R.string.status_failed) + (t.error ?: "")
+                    DlStatus.PAUSED -> getString(R.string.status_paused) + pct + "%"
+                    DlStatus.QUEUED -> getString(R.string.status_queued)
                     DlStatus.RUNNING -> pct.toString() + "% · " + Stats.human(t.done) + " · " + Stats.human(t.speed) + "/s"
                 }
                 sub.setTextColor(Pal.muted(this@DownloadsActivity))
@@ -88,9 +88,9 @@ class DownloadsActivity : AppCompatActivity() {
 
                 val act = TextView(this@DownloadsActivity)
                 act.text = when (t.status) {
-                    DlStatus.RUNNING -> "إيقاف"
-                    DlStatus.DONE -> "فتح"
-                    else -> "استكمال"
+                    DlStatus.RUNNING -> getString(R.string.btn_stop)
+                    DlStatus.DONE -> getString(R.string.btn_open)
+                    else -> getString(R.string.btn_resume)
                 }
                 act.setTextColor(Pal.accent(this@DownloadsActivity))
                 act.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)

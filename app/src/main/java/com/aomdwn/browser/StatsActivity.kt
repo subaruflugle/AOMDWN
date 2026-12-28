@@ -8,7 +8,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
-class StatsActivity : AppCompatActivity() {
+class StatsActivity : BaseActivity() {
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,15 +27,15 @@ class StatsActivity : AppCompatActivity() {
         head.setPadding(dp(4), dp(4), dp(4), dp(14))
         col.addView(head)
 
-        big(col, Stats.blockedTotal(this).toString(), "إعلان محجوب من الأول")
-        big(col, Stats.blockedToday(this).toString(), "إعلان محجوب النهارده")
+        big(col, Stats.blockedTotal(this).toString(), getString(R.string.stats_all))
+        big(col, Stats.blockedToday(this).toString(), getString(R.string.stats_today))
 
-        row(col, "ميجا موفّرة (تقديري)", Stats.human(Stats.savedBytes(this)))
-        row(col, "بيانات النهارده", Stats.human(Stats.bytesToday(this)))
-        row(col, "التنزيلات في الطابور", Downloads.all().count { it.status == DlStatus.RUNNING || it.status == DlStatus.QUEUED }.toString())
+        row(col, getString(R.string.stats_saved), Stats.human(Stats.savedBytes(this)))
+        row(col, getString(R.string.stats_data), Stats.human(Stats.bytesToday(this)))
+        row(col, getString(R.string.stats_queue), Downloads.all().count { it.status == DlStatus.RUNNING || it.status == DlStatus.QUEUED }.toString())
 
         val note = TextView(this)
-        note.text = "الأرقام دي محسوبة على الجهاز بس: كل طلب إعلاني اتمنع بيتحسب، والبايتات الموفّرة تقديرية (حوالي 42 كيلوبايت للطلب). بيانات النهارده من التنزيلات اللي عدت من التطبيق."
+        note.text = getString(R.string.stats_note)
         note.setTextColor(Pal.muted(this))
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         note.setPadding(dp(4), dp(18), dp(4), 0)

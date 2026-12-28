@@ -19,8 +19,8 @@ object DownloadNotifier {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val m = manager(c) ?: return
         if (m.getNotificationChannel(CHANNEL) != null) return
-        val ch = NotificationChannel(CHANNEL, "التنزيلات", NotificationManager.IMPORTANCE_LOW)
-        ch.description = "إشعارات التنزيل بتفتح مجلد التنزيلات"
+        val ch = NotificationChannel(CHANNEL, c.getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW)
+        ch.description = c.getString(R.string.notif_channel_desc)
         ch.setShowBadge(true)
         m.createNotificationChannel(ch)
     }
@@ -49,16 +49,16 @@ object DownloadNotifier {
 
     fun started(c: Context, name: String) {
         if (!Prefs.dlNotif(c)) return
-        runCatching { manager(c)?.notify(1001, build(c, "بيتنزّل", name + " — دوس تفتح مجلد التنزيلات", true)) }
+        runCatching { manager(c)?.notify(1001, build(c, c.getString(R.string.notif_downloading), name + c.getString(R.string.notif_tap_folder), true)) }
     }
 
     fun done(c: Context, name: String) {
         if (!Prefs.dlNotif(c)) return
-        runCatching { manager(c)?.notify(1002, build(c, "خلص التنزيل", name + " — دوس تفتح المجلد", false)) }
+        runCatching { manager(c)?.notify(1002, build(c, c.getString(R.string.notif_done), name + c.getString(R.string.notif_tap_open), false)) }
     }
 
     fun failed(c: Context, name: String) {
         if (!Prefs.dlNotif(c)) return
-        runCatching { manager(c)?.notify(1003, build(c, "التنزيل فشل", name + " — دوس تفتح المجلد", false)) }
+        runCatching { manager(c)?.notify(1003, build(c, c.getString(R.string.notif_failed), name + c.getString(R.string.notif_tap_open), false)) }
     }
 }

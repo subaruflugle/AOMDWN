@@ -151,7 +151,7 @@ object Downloads {
                 else -> (variants.firstOrNull { it.second == t.quality } ?: variants.first()).first
             }
             val segs = parseMedia(mediaUrl)
-            if (segs.isEmpty()) throw IllegalStateException("playlist فاضي")
+            if (segs.isEmpty()) throw IllegalStateException(ctx?.getString(R.string.playlist_empty) ?: "empty playlist")
             t.segTotal = segs.size
             val cacheDir = File(c.cacheDir, "hls_${t.id}")
             cacheDir.mkdirs()
@@ -273,7 +273,7 @@ object Downloads {
             val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
             if (mime.startsWith("audio/")) { track = i; format = f; break }
         }
-        if (track < 0 || format == null) { extractor.release(); throw IllegalStateException("مفيش صوت في الملف") }
+        if (track < 0 || format == null) { extractor.release(); throw IllegalStateException(ctx?.getString(R.string.no_audio) ?: "no audio") }
         extractor.selectTrack(track)
         val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         val outTrack = muxer.addTrack(format)

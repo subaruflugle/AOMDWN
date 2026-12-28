@@ -27,7 +27,7 @@ object Reader {
 })();
 """
 
-    fun page(title: String, html: String, night: Boolean, fontPct: Int): String {
+    fun page(title: String, html: String, night: Boolean, fontPct: Int, readerLabel: String = ""): String {
         val bg = if (night) "#0B0B0C" else "#FFFFFF"
         val fg = if (night) "#EDEDED" else "#111111"
         val dim = if (night) "#9A9A9A" else "#6B6B6B"
@@ -46,7 +46,7 @@ a{color:$fg}
 pre,code{white-space:pre-wrap;word-break:break-word;font-size:${size - 2}px}
 blockquote{border-inline-start:3px solid $dim;margin:12px 0;padding:0 12px;color:$dim}
 </style></head><body><div class="wrap"><h1>${escape(title)}</h1>
-<div class="meta">وضع القراءة</div>$html</div></body></html>"""
+<div class="meta">$readerLabel</div>$html</div></body></html>"""
     }
 
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
