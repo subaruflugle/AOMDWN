@@ -1,6 +1,7 @@
 import os, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
 RAW="https://raw.githubusercontent.com/subaruflugle/AOMDWN/screens/test/"
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.3.7/AOMDWN-1.3.7.apk"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -14,7 +15,7 @@ def shot(n):
     open(os.path.join(OUT,n+".png"),"wb").write(p); print("shot",n)
 
 def tree(tag):
-    print("TREE-"+tag, sh("shell","ls","-laR","/sdcard/Download/AOMDWN").stdout.replace("\n"," | ")[:500])
+    print("TREE-"+tag, sh("shell","ls","-laR","/sdcard/Download/AOMDWN").stdout.replace("\n"," | ")[:600])
 
 def where(tag):
     out=sh("shell","dumpsys","activity","activities").stdout
@@ -35,21 +36,48 @@ def addr(url):
     sh("shell","input","keyevent","66"); time.sleep(2)
 
 sh("shell","pm","grant",PKG,"android.permission.POST_NOTIFICATIONS")
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(6)
+sh("shell","rm","-rf","/sdcard/Download/.AOMDWN","/sdcard/Download/_.AOMDWN","/sdcard/Download/AOMDWN")
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(8)
+shot("00-home")
 
-# a. our own downloads screen, straight after the folder already has files
-sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(6)
-shot("01-downloads"); where("downloads"); tree("downloads")
+# 1. a file link tapped inside a page
+addr(RAW+"page.html"); time.sleep(10)
+shot("01-page")
+sh("shell","input","tap","540","300"); time.sleep(22)
+shot("02-page-mp4"); tree("mp4-page"); where("mp4-page")
 
-# b. the pdf again
-addr(RAW+"dummy.pdf"); time.sleep(22)
-shot("02-pdf"); tree("pdf"); notif("pdf"); where("pdf")
+# 2. the same apk twice
+addr(APK); time.sleep(22)
+shot("03-apk1"); tree("apk1")
+addr(APK); time.sleep(22)
+shot("04-apk2"); tree("apk2"); notif("apk2")
 
-# c. back to our downloads screen and the notification tap
-sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(5)
-shot("03-downloads-after"); where("downloads2")
-sh("shell","input","keyevent","3"); time.sleep(3)
+# 3. the shade after both downloads
 sh("shell","cmd","statusbar","expand-notifications"); time.sleep(3)
-shot("04-shade")
-sh("shell","input","tap","540","920"); time.sleep(6)
-shot("05-after-tap"); where("after-tap")
+shot("05-shade"); notif("shade")
+sh("shell","input","keyevent","4"); time.sleep(2)
+
+# 4. a direct pdf
+addr(RAW+"dummy.pdf"); time.sleep(22)
+shot("06-pdf"); tree("pdf"); notif("pdf"); where("pdf")
+
+# 5. a plain page
+addr("https://example.com"); time.sleep(10)
+shot("07-plain"); where("plain")
+
+# 6. our downloads screen on its own
+sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(6)
+shot("08-downloads"); where("downloads"); tree("final")
+sh("shell","input","keyevent","3"); time.sleep(3)
+
+# 7. tapping our finished notification
+sh("shell","cmd","statusbar","expand-notifications"); time.sleep(3)
+shot("09-shade-tap")
+sh("shell","input","tap","540","780"); time.sleep(6)
+shot("10-after-tap"); where("after-tap")
+if "DownloadsActivity" not in sh("shell","dumpsys","activity","activities").stdout:
+    print("TAP1-missed")
+    sh("shell","input","keyevent","3"); time.sleep(2)
+    sh("shell","cmd","statusbar","expand-notifications"); time.sleep(3)
+    sh("shell","input","tap","540","920"); time.sleep(6)
+    shot("10b-after-tap"); where("after-tap-2")
