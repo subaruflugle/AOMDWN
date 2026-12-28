@@ -200,7 +200,7 @@ object Downloads {
                             cur.status = DlStatus.FAILED; persist()
                             finishDm(c, dm, dmid, t.name, false)
                             return@Thread
-                        }
+                        }                        }
                         else -> {}
                     }
                 }
@@ -210,9 +210,8 @@ object Downloads {
 
     /** One place that ends a DownloadManager job: drop its system notification and post ours. */
     private fun finishDm(c: Context, dm: DownloadManager, dmid: Long, name: String, ok: Boolean) {
+        // Never call downloadManager.remove(): on some devices it deletes the downloaded file too.
         DownloadNotifier.clearProgress(c)
-        // remove() drops the DownloadManager record and its own notification; the file stays.
-        runCatching { dm.remove(dmid) }
         if (ok) DownloadNotifier.done(c, name) else DownloadNotifier.failed(c, name)
     }
 

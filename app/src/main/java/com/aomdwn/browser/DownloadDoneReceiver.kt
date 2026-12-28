@@ -36,7 +36,6 @@ class DownloadDoneReceiver : BroadcastReceiver() {
         // system record). Only handle it here when nobody is tracking it.
         if (Downloads.isTracked(id)) return
         DownloadNotifier.clearProgress(context)
-        runCatching { dm.remove(id) }
         if (ok) DownloadNotifier.done(context, name) else DownloadNotifier.failed(context, name)
     }
 }
