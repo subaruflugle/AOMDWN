@@ -1,6 +1,6 @@
 import os, re, subprocess, time, xml.etree.ElementTree as ET
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
-APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.3.2/AOMDWN-1.3.2.apk"
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.3.3/AOMDWN-1.3.3.apk"
 def sh(*a): return subprocess.run(["adb",*a],capture_output=True,text=True)
 def shot(n):
     open(os.path.join(OUT,n+".png"),"wb").write(subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True).stdout); print("shot",n)
