@@ -299,13 +299,16 @@ class MainActivity : BaseActivity() {
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setBackgroundColor(Pal.bg(this))
         bar.setPadding(dp(4), dp(6), dp(4), dp(8))
-        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        // Order is set explicitly from the chosen language, so it never depends on how the
+        // platform mirrors a ViewGroup. Bar itself stays LTR: what you add is what you see.
+        val rtl = Prefs.lang(this) == "ar"
+        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val backBtn = navButton(R.drawable.ic_back) { goBack() }
         val fwdBtn = navButton(R.drawable.ic_forward) { goForward() }
+        // ic_back points left and ic_forward points right: flip both in Arabic so
+        // back points right (→) and forward points left (←), like Chrome Arabic.
         if (rtl) { backBtn.scaleX = -1f; fwdBtn.scaleX = -1f }
-        bar.addView(backBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(fwdBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(navButton(R.drawable.ic_home) { goHome() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val homeBtn = navButton(R.drawable.ic_home) { goHome() }
 
         val tabsBox = FrameLayout(this)
         val tabsIcon = ImageView(this)
@@ -324,9 +327,11 @@ class MainActivity : BaseActivity() {
         badgeLp.gravity = Gravity.TOP or Gravity.END
         tabsBox.addView(bottomBadge, badgeLp)
         tabsBox.setOnClickListener { showTabs() }
-        bar.addView(tabsBox, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val menuBtn = navButton(R.drawable.ic_menu) { showMenu(it) }
 
-        bar.addView(navButton(R.drawable.ic_menu) { showMenu(it) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val order: List<View> = if (rtl) listOf(menuBtn, tabsBox, homeBtn, fwdBtn, backBtn)
+                    else listOf(backBtn, fwdBtn, homeBtn, tabsBox, menuBtn)
+        order.forEach { bar.addView(it, LinearLayout.LayoutParams(0, dp(44), 1f)) }
         return bar
     }
 
