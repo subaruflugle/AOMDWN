@@ -175,7 +175,12 @@ class MainActivity : AppCompatActivity() {
 
         fab = ImageView(this)
         fab.setImageResource(R.drawable.ic_download)
-        fab.setBackgroundResource(R.drawable.fab_bg)
+        val fabBg = GradientDrawable()
+        fabBg.shape = GradientDrawable.OVAL
+        fabBg.setColor(Color.parseColor("#000000"))
+        fabBg.setStroke(dp(2), Pal.accent(this))
+        fab.background = fabBg
+        fab.setColorFilter(Color.parseColor("#FFFFFF"))
         fab.setPadding(dp(15), dp(15), dp(15), dp(15))
         fab.visibility = View.GONE
         fab.setOnClickListener { showMediaSheet() }
