@@ -498,7 +498,11 @@ class MainActivity : BaseActivity() {
                         return true
                     }
                 }
-                return false
+                // Never hand a page navigation to another app (that is how a _blank link ended up
+                // in Chrome). POST stays with the WebView so forms keep working.
+                if (request.method != null && request.method != "GET") return false
+                view.loadUrl(cleaned)
+                return true
             }
         }
         web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->

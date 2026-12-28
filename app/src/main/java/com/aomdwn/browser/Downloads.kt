@@ -125,13 +125,45 @@ object Downloads {
         }
     }
 
+    private fun usedNames(c: Context): MutableSet<String> =
+        (c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE).getStringSet("names", emptySet()) ?: emptySet()).toMutableSet()
+
+    private fun markName(c: Context, name: String) {
+        runCatching {
+            val sp = c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE)
+            val set = usedNames(c)
+            set.add(name)
+            val trimmed = if (set.size > 300) set.toList().takeLast(300).toSet() else set
+            sp.edit().putStringSet("names", trimmed).apply()
+        }
+    }
+
+    /** "clip.mp4" -> "clip (1).mp4" when that name is already taken, so a second download never fails. */
+    fun uniqueName(c: Context, sub: String, name: String): String {
+        val used = usedNames(c)
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), sub)
+        fun taken(n: String) = used.contains(n) || runCatching { File(dir, n).exists() }.getOrDefault(false)
+        if (!taken(name)) { markName(c, name); return name }
+        val hasExt = name.contains('.')
+        val base = if (hasExt) name.substringBeforeLast('.') else name
+        val ext = if (hasExt) "." + name.substringAfterLast('.') else ""
+        var i = 1
+        while (i < 500) {
+            val n = "$base ($i)$ext"
+            if (!taken(n)) { markName(c, n); return n }
+            i++
+        }
+        return name
+    }
+
     // ---------- direct (DownloadManager handles resume) ----------
     private fun startDirect(c: Context, t: DlTask) {
         val sub = Prefs.downloadPath(c)
+        val destName = uniqueName(c, sub, t.name)
         val req = DownloadManager.Request(Uri.parse(t.url))
             .setTitle(t.name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/${t.name}")
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/$destName")
         runCatching {
             req.addRequestHeader("User-Agent",
                 defaultUa ?: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
@@ -323,8 +355,9 @@ object Downloads {
     fun saveToPublic(c: Context, bytes: ByteArray, name: String, mime: String) {
         val sub = Prefs.downloadPath(c)
         if (Build.VERSION.SDK_INT >= 29) {
+            val unique = uniqueName(c, sub, name)
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, unique)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + sub)
             }

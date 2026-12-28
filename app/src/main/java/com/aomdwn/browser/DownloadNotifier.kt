@@ -58,6 +58,11 @@ object DownloadNotifier {
         runCatching { manager(c)?.notify(1001, build(c, c.getString(R.string.notif_downloading), name + c.getString(R.string.notif_tap_folder), true)) }
     }
 
+    /** Removes the sticky "downloading" line before the result notification shows. */
+    fun clearProgress(c: Context) {
+        runCatching { manager(c)?.cancel(1001) }
+    }
+
     fun done(c: Context, name: String) {
         if (!Prefs.dlNotif(c) || !canPost(c)) return
         runCatching { manager(c)?.notify(1002, build(c, c.getString(R.string.notif_done), name + c.getString(R.string.notif_tap_open), false)) }

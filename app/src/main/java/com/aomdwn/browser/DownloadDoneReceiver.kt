@@ -32,6 +32,7 @@ class DownloadDoneReceiver : BroadcastReceiver() {
         }
         if (!ours) ours = Downloads.isOurs(context, id)
         if (!ours) return
+        DownloadNotifier.clearProgress(context)
         if (ok) DownloadNotifier.done(context, name) else DownloadNotifier.failed(context, name)
     }
 }
