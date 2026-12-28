@@ -7,7 +7,7 @@ object Prefs {
     private const val FILE = "aomdwn_prefs"
     private fun sp(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    var Context.p: SharedPreferences get() = sp(this)
+    val Context.p: SharedPreferences get() = sp(this)
 
     fun adblock(c: Context) = sp(c).getBoolean("adblock", true)
     fun setAdblock(c: Context, v: Boolean) = sp(c).edit().putBoolean("adblock", v).apply()
