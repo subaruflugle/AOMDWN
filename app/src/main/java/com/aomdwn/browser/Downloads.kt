@@ -201,6 +201,7 @@ object Downloads {
                             finishDm(c, dm, dmid, t.name, false)
                             return@Thread
                         }
+                        else -> {}
                     }
                 }
             }
