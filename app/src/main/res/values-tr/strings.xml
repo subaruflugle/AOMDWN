@@ -54,4 +54,6 @@
     <string name="strip_tracking">Bağlantılardaki izlemeyi kaldır</string>
     <string name="download_all_images">Tüm resimleri indir</string>
     <string name="manga_chapter">Bölümün tamamını indir</string>
+    <string name="update_adblock">Engel listelerini güncelle</string>
+    <string name="dl_notif">İndirme bildirimi klasörü açar</string>
 </resources>

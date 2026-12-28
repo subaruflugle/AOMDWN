@@ -46,6 +46,12 @@ object Prefs {
     fun biometric(c: Context) = sp(c).getBoolean("biometric", false)
     fun setBiometric(c: Context, v: Boolean) = sp(c).edit().putBoolean("biometric", v).apply()
 
+    fun dlNotif(c: Context) = sp(c).getBoolean("dl_notif", true)
+    fun setDlNotif(c: Context, v: Boolean) = sp(c).edit().putBoolean("dl_notif", v).apply()
+
+    fun adblockLastUpdate(c: Context) = sp(c).getLong("adblock_last", 0L)
+    fun setAdblockLastUpdate(c: Context, v: Long) = sp(c).edit().putLong("adblock_last", v).apply()
+
     fun stripTracking(c: Context) = sp(c).getBoolean("strip_tracking", true)
     fun setStripTracking(c: Context, v: Boolean) = sp(c).edit().putBoolean("strip_tracking", v).apply()
 

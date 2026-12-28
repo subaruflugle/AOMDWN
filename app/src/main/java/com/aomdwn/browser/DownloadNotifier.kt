@@ -1,0 +1,64 @@
+package com.aomdwn.browser
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+
+/** Own notification for downloads: tapping it opens the downloads list / folder. */
+object DownloadNotifier {
+    private const val CHANNEL = "aomdwn_downloads"
+
+    private fun manager(c: Context): NotificationManager? =
+        c.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+
+    private fun channel(c: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val m = manager(c) ?: return
+        if (m.getNotificationChannel(CHANNEL) != null) return
+        val ch = NotificationChannel(CHANNEL, "التنزيلات", NotificationManager.IMPORTANCE_LOW)
+        ch.description = "إشعارات التنزيل بتفتح مجلد التنزيلات"
+        ch.setShowBadge(true)
+        m.createNotificationChannel(ch)
+    }
+
+    private fun openIntent(c: Context): PendingIntent {
+        val i = Intent(c, DownloadsActivity::class.java)
+        i.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        var flags = PendingIntent.FLAG_UPDATE_CURRENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getActivity(c, 90, i, flags)
+    }
+
+    private fun build(c: Context, title: String, text: String, ongoing: Boolean): Notification {
+        channel(c)
+        val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            Notification.Builder(c, CHANNEL) else @Suppress("DEPRECATION") Notification.Builder(c)
+        b.setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openIntent(c))
+            .setAutoCancel(true)
+            .setOngoing(ongoing)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) b.setColor(Pal.accent(c))
+        return b.build()
+    }
+
+    fun started(c: Context, name: String) {
+        if (!Prefs.dlNotif(c)) return
+        runCatching { manager(c)?.notify(1001, build(c, "بيتنزّل", name + " — دوس تفتح مجلد التنزيلات", true)) }
+    }
+
+    fun done(c: Context, name: String) {
+        if (!Prefs.dlNotif(c)) return
+        runCatching { manager(c)?.notify(1002, build(c, "خلص التنزيل", name + " — دوس تفتح المجلد", false)) }
+    }
+
+    fun failed(c: Context, name: String) {
+        if (!Prefs.dlNotif(c)) return
+        runCatching { manager(c)?.notify(1003, build(c, "التنزيل فشل", name + " — دوس تفتح المجلد", false)) }
+    }
+}

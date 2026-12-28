@@ -54,4 +54,6 @@
     <string name="strip_tracking">Quitar el rastreo de los enlaces</string>
     <string name="download_all_images">Descargar todas las imágenes</string>
     <string name="manga_chapter">Descargar capítulo completo</string>
+    <string name="update_adblock">Actualizar listas de bloqueo</string>
+    <string name="dl_notif">La notificación abre la carpeta</string>
 </resources>

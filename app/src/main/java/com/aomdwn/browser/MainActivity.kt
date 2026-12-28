@@ -82,6 +82,8 @@ class MainActivity : AppCompatActivity() {
         db = HistoryDb(this)
         Downloads.init(this)
         AdBlocker.load(this)
+        maybeAutoUpdateAdblock()
+        askNotificationPermission()
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -336,6 +338,22 @@ class MainActivity : AppCompatActivity() {
         b.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
         b.setOnClickListener { onClick(it) }
         return b
+    }
+
+    private fun maybeAutoUpdateAdblock() {
+        val age = System.currentTimeMillis() - Prefs.adblockLastUpdate(this)
+        if (age < 7L * 24 * 3600 * 1000) return
+        AdBlocker.update(this) { _, _, _ -> }
+    }
+
+    private fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        runCatching {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 71)
+            }
+        }
     }
 
     private fun requireUnlock() {

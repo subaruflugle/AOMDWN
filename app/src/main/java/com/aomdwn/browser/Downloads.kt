@@ -116,6 +116,7 @@ object Downloads {
         val dm = c.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val dmid = dm.enqueue(req)
         dmIds[t.id] = dmid
+        DownloadNotifier.started(c, t.name)
         Thread {
             while (true) {
                 Thread.sleep(700)

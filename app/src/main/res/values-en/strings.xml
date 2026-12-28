@@ -54,4 +54,6 @@
     <string name="strip_tracking">Strip tracking from links</string>
     <string name="download_all_images">Download all images</string>
     <string name="manga_chapter">Download full chapter</string>
+    <string name="update_adblock">Update blocklists</string>
+    <string name="dl_notif">Download notification opens the folder</string>
 </resources>

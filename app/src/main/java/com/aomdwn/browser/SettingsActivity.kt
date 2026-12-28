@@ -26,6 +26,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AdBlocker.load(this)
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(Pal.bg(this))
         val col = LinearLayout(this)
@@ -63,9 +64,25 @@ class SettingsActivity : AppCompatActivity() {
 
         title(col, getString(R.string.privacy))
         switchRow(col, getString(R.string.adblock), Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
+        val adRow = row(col, getString(R.string.update_adblock), adblockSubtitle())
+        adRow.first.setOnClickListener {
+            adRow.second.text = "…"
+            toast("بيحدّث القايمة…")
+            AdBlocker.update(this) { ok, n, msg ->
+                runOnUiThread {
+                    if (ok) {
+                        toast("اتحدّثت: $n هوست")
+                    } else {
+                        toast("التحديث فشل: " + (msg ?: "مفيش نت"))
+                    }
+                    adRow.second.text = adblockSubtitle()
+                }
+            }
+        }
         switchRow(col, getString(R.string.cookies), Prefs.cookies(this)) { Prefs.setCookies(this, it) }
         switchRow(col, getString(R.string.clear_on_exit), Prefs.clearOnExit(this)) { Prefs.setClearOnExit(this, it) }
         switchRow(col, getString(R.string.biometric), Prefs.biometric(this)) { Prefs.setBiometric(this, it) }
+        switchRow(col, getString(R.string.dl_notif), Prefs.dlNotif(this)) { Prefs.setDlNotif(this, it) }
         switchRow(col, getString(R.string.block_popups), Prefs.blockPopups(this)) { Prefs.setBlockPopups(this, it) }
         switchRow(col, getString(R.string.block_redirects), Prefs.blockRedirects(this)) { Prefs.setBlockRedirects(this, it) }
         switchRow(col, getString(R.string.block_site_notifs), Prefs.blockSiteNotifs(this)) { Prefs.setBlockSiteNotifs(this, it) }
@@ -141,6 +158,14 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun engineName(k: String) = when (k) {
         "yahoo" -> "Yahoo"; "duckduckgo" -> "DuckDuckGo"; "bing" -> "Bing"; else -> "Google"
+    }
+
+    private fun adblockSubtitle(): String {
+        val n = AdBlocker.totalCount(this)
+        val last = Prefs.adblockLastUpdate(this)
+        if (last <= 0L) return "$n هوست"
+        val d = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
+        return "$n هوست · " + d.format(java.util.Date(last))
     }
 
     private fun currentLang(): String {

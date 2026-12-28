@@ -1,0 +1,36 @@
+package com.aomdwn.browser
+
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.database.Cursor
+
+/** Turns a finished system download into our own notification that opens the folder. */
+class DownloadDoneReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+        val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+        if (id < 0) return
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return
+        var name = "ملف"
+        var ok = true
+        var ours = false
+        runCatching {
+            val q = DownloadManager.Query().setFilterById(id)
+            val c: Cursor? = dm.query(q)
+            c?.use {
+                if (it.moveToFirst()) {
+                    val title = it.getString(it.getColumnIndex(DownloadManager.COLUMN_TITLE))
+                    if (!title.isNullOrBlank()) name = title
+                    val status = it.getInt(it.getColumnIndex(DownloadManager.COLUMN_STATUS))
+                    ok = status == DownloadManager.STATUS_SUCCESSFUL
+                    val uri = it.getString(it.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)) ?: ""
+                    ours = uri.contains("AOMDWN")
+                }
+            }
+        }
+        if (!ours) return
+        if (ok) DownloadNotifier.done(context, name) else DownloadNotifier.failed(context, name)
+    }
+}

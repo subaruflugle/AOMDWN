@@ -54,4 +54,6 @@
     <string name="strip_tracking">شيل أدوات التتبع من اللينكات</string>
     <string name="download_all_images">نزّل كل الصور</string>
     <string name="manga_chapter">شابتر مانجا كامل</string>
+    <string name="update_adblock">تحديث قوايم الحجب</string>
+    <string name="dl_notif">إشعار التنزيل بيفتح المجلد</string>
 </resources>
