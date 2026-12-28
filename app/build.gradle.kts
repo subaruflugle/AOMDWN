@@ -1,0 +1,57 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+android {
+    namespace = "com.aomdwn.browser"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "com.aomdwn.browser"
+        minSdk = 23
+        targetSdk = 34
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    // The key that signs the app never sits in the repository: it comes in as a file the build machine makes from
+    // a secret, so a public repository cannot hand anyone the key to publish an update in this app's name.
+    signingConfigs {
+        create("release") {
+            val store = System.getenv("AOMDWN_STORE_FILE")
+            if (!store.isNullOrBlank()) {
+                storeFile = file(store)
+                storePassword = System.getenv("AOMDWN_STORE_PASSWORD")
+                keyAlias = System.getenv("AOMDWN_KEY_ALIAS")
+                keyPassword = System.getenv("AOMDWN_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Signed when the key is there, unsigned otherwise, so a build without the secret still compiles.
+            if (!System.getenv("AOMDWN_STORE_FILE").isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.webkit:webkit:1.11.0")
+    implementation("com.google.android.material:material:1.12.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+}

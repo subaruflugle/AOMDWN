@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AOMDWN</string>
+    <string name="search_hint">ابحث أو اكتب عنوان</string>
+    <string name="new_tab">تبويب جديد</string>
+    <string name="tabs">التبويبات</string>
+    <string name="settings">الإعدادات</string>
+    <string name="history">السجل</string>
+    <string name="downloads">التنزيلات</string>
+    <string name="incognito">تصفح خفي</string>
+    <string name="incognito_on">وضع خفي — مفيش تسجيل</string>
+    <string name="media_found">عناصر قابلة للتنزيل</string>
+    <string name="download_all">تنزيل الكل</string>
+    <string name="download">تنزيل</string>
+    <string name="blocked">محجوب</string>
+    <string name="adblock">مانع الإعلانات</string>
+    <string name="cookies">مانع الكوكيز</string>
+    <string name="font_size">حجم الخط</string>
+    <string name="search_engine">محرك البحث</string>
+    <string name="download_path">مسار التنزيل</string>
+    <string name="language">لغة الواجهة</string>
+    <string name="general">عام</string>
+    <string name="privacy">الخصوصية</string>
+    <string name="browser">المتصفح</string>
+    <string name="clear_history">مسح السجل</string>
+    <string name="search_history">ابحث في السجل</string>
+    <string name="empty_history">السجل فاضي</string>
+    <string name="no_media">مفيش ميديا في الصفحة دي</string>
+    <string name="open_folder">فتح المجلد</string>
+    <string name="saved_in">كل حاجة بتتحفظ في /.AOMDOWN</string>
+    <string name="clear_on_exit">مسح البيانات عند الخروج</string>
+    <string name="desktop_site">طلب سطح المكتب</string>
+    <string name="find_in_page">بحث في الصفحة</string>
+    <string name="reload">إعادة تحميل</string>
+    <string name="close">إغلاق</string>
+    <string name="downloads_started">بدأ التنزيل</string>
+</resources>

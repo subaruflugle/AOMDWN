@@ -1,0 +1,2 @@
+-keep class com.aomdwn.browser.** { *; }
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }
