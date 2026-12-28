@@ -200,7 +200,7 @@ object Downloads {
                             cur.status = DlStatus.FAILED; persist()
                             finishDm(c, dm, dmid, t.name, false)
                             return@Thread
-                        }                        }
+                        }
                         else -> {}
                     }
                 }
