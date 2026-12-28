@@ -161,6 +161,7 @@ object Downloads {
                     when (st) {
                         DownloadManager.STATUS_SUCCESSFUL -> { cur.status = DlStatus.DONE; cur.done = cur.total; persist(); return@Thread }
                         DownloadManager.STATUS_FAILED -> { cur.status = DlStatus.FAILED; persist(); return@Thread }
+                        else -> {}
                     }
                 }
             }
