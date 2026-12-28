@@ -39,6 +39,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -583,18 +584,282 @@ class MainActivity : BaseActivity() {
         shieldLabels.forEach { it.text = n }
     }
 
+    // ---------------- tabs screen (design: 2-column card grid) ----------------
+    private var tabsOverlay: View? = null
+    private var tabFilter = 0 // 0 = normal, 1 = incognito
+
     private fun showTabs() {
-        val names = tabs.map { t ->
-            val title = if (t.title.isBlank()) (if (isHome(t)) getString(R.string.new_tab) else (t.web.url ?: "")) else t.title
-            (if (t.incognito) "◌ " else "") + title
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.tabs) + " (" + tabs.size + ")")
-            .setItems(names) { _, which -> switchTab(which) }
-            .setPositiveButton(getString(R.string.new_tab)) { _, _ -> newTab(null, false) }
-            .setNeutralButton(getString(R.string.incognito)) { _, _ -> newTab(null, true) }
-            .setNegativeButton(getString(R.string.close)) { _, _ -> }
-            .show()
+        closeTabsOverlay()
+        val overlay = FrameLayout(this)
+        overlay.setBackgroundColor(Pal.bg(this))
+        overlay.isClickable = true
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(16), dp(8), dp(16), dp(12))
+        overlay.addView(col, FrameLayout.LayoutParams(-1, -1))
+
+        col.addView(tabsHeader())
+        val scroll = ScrollView(this)
+        val grid = LinearLayout(this)
+        grid.orientation = LinearLayout.VERTICAL
+        grid.setPadding(0, dp(4), 0, dp(8))
+        scroll.addView(grid)
+        col.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        fillTabGrid(grid)
+        col.addView(tabsActions())
+
+        tabsOverlay = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun closeTabsOverlay() {
+        (tabsOverlay?.parent as? android.view.ViewGroup)?.removeView(tabsOverlay)
+        tabsOverlay = null
+    }
+
+    private fun tabsHeader(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(6), 0, dp(12))
+
+        val filters = LinearLayout(this)
+        filters.orientation = LinearLayout.HORIZONTAL
+        filters.gravity = Gravity.CENTER_VERTICAL
+        val normalCount = tabs.count { !it.incognito }
+        val incogCount = tabs.count { it.incognito }
+
+        filters.addView(filterPill(getString(R.string.tabs) + " " + normalCount, tabFilter == 0) { tabFilter = 0; showTabs() })
+        val gap = View(this)
+        filters.addView(gap, LinearLayout.LayoutParams(dp(8), 1))
+        filters.addView(filterPill(getString(R.string.incognito_short) + " " + incogCount, tabFilter == 1) { tabFilter = 1; showTabs() })
+        row.addView(filters, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val closeAll = TextView(this)
+        closeAll.text = getString(R.string.close_all)
+        closeAll.setTextColor(Pal.accent(this))
+        closeAll.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        closeAll.setTypeface(null, android.graphics.Typeface.BOLD)
+        closeAll.setPadding(dp(8), dp(8), dp(8), dp(8))
+        closeAll.setOnClickListener { closeAllTabs() }
+        row.addView(closeAll)
+
+        val x = TextView(this)
+        x.text = "✕"
+        x.gravity = Gravity.CENTER
+        x.setTextColor(Pal.text(this))
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        x.background = roundedBg(Pal.surface(this), dp(12).toFloat(), Pal.line(this), dp(1))
+        x.setOnClickListener { closeTabsOverlay() }
+        val xlp = LinearLayout.LayoutParams(dp(30), dp(30))
+        xlp.setMargins(dp(6), 0, 0, 0)
+        row.addView(x, xlp)
+        return row
+    }
+
+    private fun filterPill(text: String, active: Boolean, onClick: () -> Unit): View {
+        val t = TextView(this)
+        t.text = text
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        t.setTypeface(null, android.graphics.Typeface.BOLD)
+        t.setPadding(dp(14), dp(7), dp(14), dp(7))
+        if (active) {
+            t.setTextColor(android.graphics.Color.WHITE)
+            t.background = roundedBg(Pal.accent(this), dp(999).toFloat(), null, 0)
+        } else {
+            t.setTextColor(Pal.muted(this))
+            t.background = roundedBg(Pal.surface(this), dp(999).toFloat(), Pal.line(this), dp(1))
+        }
+        t.setOnClickListener { onClick() }
+        return t
+    }
+
+    private fun fillTabGrid(grid: LinearLayout) {
+        grid.removeAllViews()
+        val filtered = tabs.mapIndexed { i, t -> i to t }
+            .filter { (_, t) -> (tabFilter == 1) == t.incognito }
+        if (filtered.isEmpty()) {
+            val empty = TextView(this)
+            empty.text = getString(R.string.no_tabs_here)
+            empty.setTextColor(Pal.muted(this))
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            empty.gravity = Gravity.CENTER
+            empty.setPadding(0, dp(60), 0, 0)
+            grid.addView(empty, LinearLayout.LayoutParams(-1, -2))
+            return
+        }
+        var row: LinearLayout? = null
+        filtered.forEachIndexed { n, pair ->
+            if (n % 2 == 0) {
+                row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.setMargins(0, 0, 0, dp(14))
+                grid.addView(row, lp)
+            }
+            val card = tabCard(pair.first, pair.second)
+            val lp = LinearLayout.LayoutParams(0, dp(176), 1f)
+            lp.setMargins(if (n % 2 == 0) 0 else dp(7), 0, if (n % 2 == 0) dp(7) else 0, 0)
+            row?.addView(card, lp)
+            if (n % 2 == 1) row = null
+        }
+        if (filtered.size % 2 == 1) {
+            val filler = View(this)
+            val lp = LinearLayout.LayoutParams(0, 1, 1f)
+            lp.setMargins(dp(7), 0, 0, 0)
+            row?.addView(filler, lp)
+        }
+    }
+
+    private fun tabCard(index: Int, t: Tab): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.clipToOutline = true
+        if (t.incognito) {
+            val g = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#1B1626"), Color.parseColor("#110E18")))
+            g.cornerRadius = dp(16).toFloat()
+            g.setStroke(dp(1), Color.parseColor("#7C4DFF"))
+            card.background = g
+        } else {
+            card.background = roundedBg(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
+        }
+        card.setOnClickListener {
+            switchTab(index)
+            closeTabsOverlay()
+        }
+
+        // header
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.setPadding(dp(10), dp(8), dp(10), dp(8))
+
+        val badge = TextView(this)
+        badge.text = if (t.incognito) "★" else "A"
+        badge.gravity = Gravity.CENTER
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        badge.setTypeface(null, android.graphics.Typeface.BOLD)
+        badge.setTextColor(if (t.incognito) Color.parseColor("#D8C7FF") else Pal.accent(this))
+        badge.background = roundedBg(
+            if (t.incognito) Color.parseColor("#3A2B57") else withAlpha(Pal.accent(this), 0.16f),
+            dp(5).toFloat(), null, 0)
+        head.addView(badge, LinearLayout.LayoutParams(dp(16), dp(16)))
+
+        val title = TextView(this)
+        val label = if (t.title.isBlank()) (if (isHome(t)) getString(R.string.new_tab) else (t.web.url ?: "")) else t.title
+        title.text = label
+        title.setTextColor(if (t.incognito) Color.parseColor("#EDE7FF") else Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        val tlp = LinearLayout.LayoutParams(0, -2, 1f)
+        tlp.setMargins(dp(6), 0, dp(6), 0)
+        head.addView(title, tlp)
+
+        val x = TextView(this)
+        x.text = "✕"
+        x.gravity = Gravity.CENTER
+        x.setTextColor(Pal.muted(this))
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        x.setOnClickListener {
+            closeTab(index)
+            if (tabs.isEmpty()) { newTab(null, false) }
+            showTabs()
+        }
+        head.addView(x, LinearLayout.LayoutParams(dp(22), dp(22)))
+        card.addView(head, LinearLayout.LayoutParams(-1, -2))
+
+        // body
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.gravity = Gravity.CENTER
+        body.setPadding(dp(10), dp(10), dp(10), dp(10))
+
+        val shield = ImageView(this)
+        shield.setImageResource(R.drawable.ic_shield)
+        shield.setColorFilter(if (t.incognito) Color.parseColor("#D8C7FF") else Pal.accent(this))
+        shield.setPadding(dp(9), dp(9), dp(9), dp(9))
+        shield.background = roundedBg(
+            if (t.incognito) Color.parseColor("#3A2B57") else withAlpha(Pal.accent(this), 0.16f),
+            dp(12).toFloat(), null, 0)
+        body.addView(shield, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val url = TextView(this)
+        url.text = if (isHome(t)) "aomdwn://home" else (t.web.url ?: "")
+        url.setTextColor(if (t.incognito) Color.parseColor("#C9B8F5") else Pal.muted(this))
+        url.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        url.setTypeface(android.graphics.Typeface.MONOSPACE)
+        url.maxLines = 1
+        url.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        url.gravity = Gravity.CENTER
+        url.direction = View.LAYOUT_DIRECTION_LTR
+        val ulp = LinearLayout.LayoutParams(-1, -2)
+        ulp.setMargins(0, dp(8), 0, 0)
+        body.addView(url, ulp)
+
+        card.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        return card
+    }
+
+    private fun tabsActions(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.setPadding(0, dp(6), 0, dp(4))
+
+        val add = TextView(this)
+        add.text = getString(R.string.new_tab)
+        add.gravity = Gravity.CENTER
+        add.setTextColor(Color.WHITE)
+        add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        add.setTypeface(null, android.graphics.Typeface.BOLD)
+        add.background = roundedBg(Pal.accent(this), dp(16).toFloat(), null, 0)
+        add.setOnClickListener {
+            newTab(null, false)
+            showTabs()
+        }
+
+        val incog = TextView(this)
+        incog.text = getString(R.string.incognito_browse)
+        incog.gravity = Gravity.CENTER
+        incog.setTextColor(Color.parseColor("#D8C7FF"))
+        incog.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        incog.setTypeface(null, android.graphics.Typeface.BOLD)
+        incog.background = roundedBg(Color.parseColor("#1F192C"), dp(16).toFloat(), Color.parseColor("#7C4DFF"), dp(1))
+        incog.setOnClickListener {
+            newTab(null, true)
+            showTabs()
+        }
+
+        val lp1 = LinearLayout.LayoutParams(0, dp(46), 1f)
+        lp1.setMargins(0, 0, dp(6), 0)
+        row.addView(add, lp1)
+        val lp2 = LinearLayout.LayoutParams(0, dp(46), 1f)
+        lp2.setMargins(dp(6), 0, 0, 0)
+        row.addView(incog, lp2)
+        return row
+    }
+
+    private fun closeAllTabs() {
+        val keep = tabs.firstOrNull { it.incognito == (tabFilter == 1) }
+        val remove = tabs.filter { it !== keep }
+        remove.forEach { t -> t.web.destroy() }
+        tabs.removeAll(remove)
+        if (tabs.isEmpty()) newTab(null, false)
+        val idx = tabs.indexOfFirst { it === keep }
+        current = if (idx >= 0) idx else 0
+        refreshChrome()
+        showTabs()
+    }
+
+    private fun roundedBg(fill: Int, radius: Float, stroke: Int?, width: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(fill)
+        g.cornerRadius = radius
+        if (stroke != null && width > 0) g.setStroke(width, stroke)
+        return g
     }
 
     private fun switchTab(index: Int) {

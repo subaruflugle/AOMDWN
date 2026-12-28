@@ -56,6 +56,9 @@ object Prefs {
     fun biometric(c: Context) = sp(c).getBoolean("biometric", false)
     fun setBiometric(c: Context, v: Boolean) = sp(c).edit().putBoolean("biometric", v).apply()
 
+    fun desktop(c: Context) = sp(c).getBoolean("desktop", false)
+    fun setDesktop(c: Context, v: Boolean) = sp(c).edit().putBoolean("desktop", v).apply()
+
     fun theme(c: Context) = sp(c).getString("theme", "system") ?: "system"
     fun setTheme(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
 
@@ -75,6 +78,7 @@ object Prefs {
         "yahoo" -> "https://search.yahoo.com/search?p=" + android.net.Uri.encode(q)
         "duckduckgo" -> "https://duckduckgo.com/?q=" + android.net.Uri.encode(q)
         "bing" -> "https://www.bing.com/search?q=" + android.net.Uri.encode(q)
+        "brave" -> "https://search.brave.com/search?q=" + android.net.Uri.encode(q)
         else -> "https://www.google.com/search?q=" + android.net.Uri.encode(q)
     }
 }

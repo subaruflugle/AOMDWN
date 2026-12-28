@@ -134,4 +134,12 @@
     <string name="site_name_label">اسم الموقع</string>
     <string name="file_missing">الملف مش موجود في المجلد</string>
     <string name="no_app_for_file">مفيش تطبيق بيفتح النوع ده</string>
+    <string name="appearance">المظهر</string>
+    <string name="dark_mode_row">الوضع الغامق (أسود / أحمر)</string>
+    <string name="dark_mode_row_sub">يتبدل مع الفاتح (أبيض / أزرق)</string>
+    <string name="back">رجوع</string>
+    <string name="incognito_short">خفي</string>
+    <string name="close_all">إغلاق الكل</string>
+    <string name="incognito_browse">تصفح خفي</string>
+    <string name="no_tabs_here">لا توجد تبويبات مفتوحة في هذا القسم</string>
 </resources>

@@ -2,11 +2,12 @@ package com.aomdwn.browser
 
 import android.app.Activity
 import android.content.Intent
-import android.net.Uri
-import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -14,10 +15,14 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
+import android.os.Bundle
 
+/**
+ * Settings, laid out like the design: appearance first, then browser / privacy / downloads /
+ * general / backup as rounded cards with dividers.
+ */
 class SettingsActivity : BaseActivity() {
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
     private val REQ_EXPORT = 101
@@ -27,84 +32,122 @@ class SettingsActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AdBlocker.load(this)
+
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(Pal.bg(this))
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(14), dp(10), dp(14), dp(28))
+        col.setPadding(dp(16), dp(6), dp(16), dp(32))
         scroll.addView(col)
 
-        title(col, getString(R.string.settings))
+        col.addView(header())
 
-        title(col, getString(R.string.browser))
-        val fontRow = row(col, getString(R.string.font_size), Prefs.font(this).toString() + "%")
+        // ---------- المظهر ----------
+        sectionLabel(col, getString(R.string.appearance))
+        val look = card(col)
+        switchRow(look, getString(R.string.dark_mode_row), getString(R.string.dark_mode_row_sub),
+            Pal.night(this)) { dark ->
+            Prefs.setTheme(this, if (dark) "dark" else "light")
+            AomdwnApp.applyTheme(Prefs.theme(this))
+            recreate()
+        }
+
+        // ---------- المتصفح ----------
+        sectionLabel(col, getString(R.string.browser))
+        val browser = card(col)
+
+        val fontValue = TextView(this)
+        fontValue.text = Prefs.font(this).toString() + "%"
+        fontValue.setTextColor(Pal.accent(this))
+        fontValue.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        fontValue.setPadding(dp(8), dp(2), dp(8), dp(2))
+        fontValue.background = rounded(withAlpha(Pal.accent(this), 0.14f), dp(6).toFloat(), null, 0)
+        val fontRow = plainRow(browser, getString(R.string.font_size), fontValue)
+        fontRow.first.setOnClickListener { }
         val seek = SeekBar(this)
-        seek.max = 60
+        seek.max = 40
         seek.progress = Prefs.font(this) - 80
+        seek.progressTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
+        seek.thumbTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
+        seek.setPadding(dp(14), 0, dp(14), 0)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 Prefs.setFont(this@SettingsActivity, 80 + p)
-                fontRow.second.text = (80 + p).toString() + "%"
+                fontValue.text = (80 + p).toString() + "%"
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
-        col.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
+        browser.addView(seek, LinearLayout.LayoutParams(-1, dp(34)))
 
-        row(col, getString(R.string.search_engine), engineName(Prefs.engine(this))).first.setOnClickListener {
-            val items = arrayOf("Google", "Yahoo", "DuckDuckGo", "Bing")
-            val keys = arrayOf("google", "yahoo", "duckduckgo", "bing")
+        val engineValue = valueText(engineName(Prefs.engine(this)))
+        plainRow(browser, getString(R.string.search_engine), engineValue).first.setOnClickListener {
+            val items = arrayOf("Google", "DuckDuckGo", "Brave Search", "Bing")
+            val keys = arrayOf("google", "duckduckgo", "brave", "bing")
             AlertDialog.Builder(this).setTitle(getString(R.string.search_engine))
-                .setItems(items) { _, i -> Prefs.setEngine(this, keys[i]); recreate() }.show()
+                .setItems(items) { _, i ->
+                    Prefs.setEngine(this, keys[i])
+                    engineValue.text = items[i]
+                }.show()
         }
-        switchRow(col, getString(R.string.reader), Prefs.reader(this)) { Prefs.setReader(this, it) }
-        switchRow(col, getString(R.string.dark_sites), Prefs.darkSites(this)) { Prefs.setDarkSites(this, it) }
-        switchRow(col, getString(R.string.block_images), Prefs.blockImages(this)) { Prefs.setBlockImages(this, it) }
-        switchRow(col, getString(R.string.strip_tracking), Prefs.stripTracking(this)) { Prefs.setStripTracking(this, it) }
 
-        title(col, getString(R.string.privacy))
-        switchRow(col, getString(R.string.adblock), Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
-        val adRow = row(col, getString(R.string.update_adblock), adblockSubtitle())
-        adRow.first.setOnClickListener {
-            adRow.second.text = "…"
+        switchRow(browser, getString(R.string.reader), null, Prefs.reader(this)) { Prefs.setReader(this, it) }
+        switchRow(browser, getString(R.string.dark_sites), null, Prefs.darkSites(this)) { Prefs.setDarkSites(this, it) }
+        switchRow(browser, getString(R.string.block_images), null, Prefs.blockImages(this)) { Prefs.setBlockImages(this, it) }
+        switchRow(browser, getString(R.string.desktop_site), null, Prefs.desktop(this)) { Prefs.setDesktop(this, it) }
+
+        // ---------- الخصوصية ----------
+        sectionLabel(col, getString(R.string.privacy))
+        val privacy = card(col)
+        switchRow(privacy, getString(R.string.adblock), null, Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
+        switchRow(privacy, getString(R.string.strip_tracking), null, Prefs.stripTracking(this)) { Prefs.setStripTracking(this, it) }
+        switchRow(privacy, getString(R.string.cookies), null, Prefs.cookies(this)) { Prefs.setCookies(this, it) }
+        switchRow(privacy, getString(R.string.block_popups), null, Prefs.blockPopups(this)) { Prefs.setBlockPopups(this, it) }
+        switchRow(privacy, getString(R.string.block_redirects), null, Prefs.blockRedirects(this)) { Prefs.setBlockRedirects(this, it) }
+        switchRow(privacy, getString(R.string.block_site_notifs), null, Prefs.blockSiteNotifs(this)) { Prefs.setBlockSiteNotifs(this, it) }
+        switchRow(privacy, getString(R.string.clear_on_exit), null, Prefs.clearOnExit(this)) { Prefs.setClearOnExit(this, it) }
+        switchRow(privacy, getString(R.string.biometric), null, Prefs.biometric(this)) { Prefs.setBiometric(this, it) }
+
+        val adValue = valueText(adblockSubtitle())
+        plainRow(privacy, getString(R.string.update_adblock), adValue).first.setOnClickListener {
+            adValue.text = "…"
             toast(getString(R.string.adblock_updating))
             AdBlocker.update(this) { ok, n, msg ->
                 runOnUiThread {
-                    if (ok) {
-                        toast(getString(R.string.adblock_updated, n))
-                    } else {
-                        toast(getString(R.string.adblock_failed, when (msg) {
-                            "too_small" -> getString(R.string.adblock_too_small)
-                            "save_failed" -> getString(R.string.adblock_save_failed)
-                            else -> msg ?: getString(R.string.no_net)
-                        }))
-                    }
-                    adRow.second.text = adblockSubtitle()
+                    if (ok) toast(getString(R.string.adblock_updated, n))
+                    else toast(getString(R.string.adblock_failed, when (msg) {
+                        "too_small" -> getString(R.string.adblock_too_small)
+                        "save_failed" -> getString(R.string.adblock_save_failed)
+                        else -> msg ?: getString(R.string.no_net)
+                    }))
+                    adValue.text = adblockSubtitle()
                 }
             }
         }
-        switchRow(col, getString(R.string.cookies), Prefs.cookies(this)) { Prefs.setCookies(this, it) }
-        switchRow(col, getString(R.string.clear_on_exit), Prefs.clearOnExit(this)) { Prefs.setClearOnExit(this, it) }
-        switchRow(col, getString(R.string.biometric), Prefs.biometric(this)) { Prefs.setBiometric(this, it) }
-        switchRow(col, getString(R.string.dl_notif), Prefs.dlNotif(this)) { Prefs.setDlNotif(this, it) }
-        switchRow(col, getString(R.string.block_popups), Prefs.blockPopups(this)) { Prefs.setBlockPopups(this, it) }
-        switchRow(col, getString(R.string.block_redirects), Prefs.blockRedirects(this)) { Prefs.setBlockRedirects(this, it) }
-        switchRow(col, getString(R.string.block_site_notifs), Prefs.blockSiteNotifs(this)) { Prefs.setBlockSiteNotifs(this, it) }
 
-        title(col, getString(R.string.downloads))
-        row(col, getString(R.string.download_path), Prefs.downloadPath(this)).first.setOnClickListener {
+        // ---------- التنزيلات ----------
+        sectionLabel(col, getString(R.string.downloads))
+        val dl = card(col)
+        val pathValue = valueText(Prefs.downloadPath(this), mono = true)
+        plainRow(dl, getString(R.string.download_path), pathValue).first.setOnClickListener {
             val ed = EditText(this)
             ed.setText(Prefs.downloadPath(this))
+            ed.textDirection = View.TEXT_DIRECTION_LTR
             AlertDialog.Builder(this).setTitle(getString(R.string.download_path)).setView(ed)
-                .setPositiveButton("OK") { _, _ -> Prefs.setDownloadPath(this, ed.text.toString()); recreate() }
+                .setPositiveButton(getString(R.string.add)) { _, _ ->
+                    Prefs.setDownloadPath(this, Prefs.sanitizeFolder(ed.text.toString()))
+                    recreate()
+                }
                 .setNegativeButton(getString(R.string.close), null).show()
         }
-        row(col, getString(R.string.downloads), "").first.setOnClickListener {
-            startActivity(Intent(this, DownloadsActivity::class.java))
-        }
+        switchRow(dl, getString(R.string.dl_notif), null, Prefs.dlNotif(this)) { Prefs.setDlNotif(this, it) }
+        navRow(dl, getString(R.string.downloads)) { startActivity(Intent(this, DownloadsActivity::class.java)) }
 
-        title(col, getString(R.string.general))
-        row(col, getString(R.string.language), currentLang()).first.setOnClickListener {
+        // ---------- عام ----------
+        sectionLabel(col, getString(R.string.general))
+        val general = card(col)
+        val langValue = valueText(currentLang())
+        plainRow(general, getString(R.string.language), langValue).first.setOnClickListener {
             val names = arrayOf(getString(R.string.lang_arabic), "English", "Français", "Español", "Türkçe")
             val tags = arrayOf("ar", "en", "fr", "es", "tr")
             AlertDialog.Builder(this).setTitle(getString(R.string.language))
@@ -114,15 +157,13 @@ class SettingsActivity : BaseActivity() {
                     recreate()
                 }.show()
         }
-        row(col, getString(R.string.stats), "").first.setOnClickListener {
-            startActivity(Intent(this, StatsActivity::class.java))
-        }
-        row(col, getString(R.string.history), "").first.setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
-        }
+        navRow(general, getString(R.string.stats)) { startActivity(Intent(this, StatsActivity::class.java)) }
+        navRow(general, getString(R.string.history)) { startActivity(Intent(this, HistoryActivity::class.java)) }
 
-        title(col, getString(R.string.backup))
-        row(col, getString(R.string.export_settings), "").first.setOnClickListener {
+        // ---------- نسخة احتياطية ----------
+        sectionLabel(col, getString(R.string.backup))
+        val backup = card(col)
+        navRow(backup, getString(R.string.export_settings)) {
             pendingExport = Backup.exportJson(this)
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
             i.addCategory(Intent.CATEGORY_OPENABLE)
@@ -130,20 +171,180 @@ class SettingsActivity : BaseActivity() {
             i.putExtra(Intent.EXTRA_TITLE, "aomdwn-backup.json")
             startActivityForResult(i, REQ_EXPORT)
         }
-        row(col, getString(R.string.import_settings), "").first.setOnClickListener {
+        navRow(backup, getString(R.string.import_settings)) {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
             i.addCategory(Intent.CATEGORY_OPENABLE)
-            i.type = "*/*"
+            i.type = "application/json"
             startActivityForResult(i, REQ_IMPORT)
         }
 
         setContentView(scroll)
     }
 
+    // ---------------- view helpers ----------------
+
+    private fun header(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(10), 0, dp(14))
+
+        val bar = View(this)
+        bar.setBackgroundColor(Pal.accent(this))
+        row.addView(bar, LinearLayout.LayoutParams(dp(4), dp(20)))
+        val t = TextView(this)
+        t.text = getString(R.string.settings)
+        t.setTextColor(Pal.text(this))
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+        t.setTypeface(null, android.graphics.Typeface.BOLD)
+        val tlp = LinearLayout.LayoutParams(0, -2, 1f)
+        tlp.setMargins(dp(9), 0, 0, 0)
+        row.addView(t, tlp)
+
+        val back = TextView(this)
+        back.text = getString(R.string.back)
+        back.setTextColor(Pal.text(this))
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        back.setPadding(dp(12), dp(7), dp(12), dp(7))
+        back.background = rounded(Pal.surface(this), dp(10).toFloat(), Pal.line(this), dp(1))
+        back.setOnClickListener { finish() }
+        row.addView(back)
+        return row
+    }
+
+    private fun sectionLabel(parent: LinearLayout, text: String) {
+        val t = TextView(this)
+        t.text = text
+        t.setTextColor(Pal.muted(this))
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        t.setTypeface(null, android.graphics.Typeface.BOLD)
+        t.setPadding(dp(4), dp(14), dp(4), dp(7))
+        parent.addView(t)
+    }
+
+    /** Rounded card that holds rows separated by thin dividers. */
+    private fun card(parent: LinearLayout): LinearLayout {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.background = rounded(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
+        box.clipToOutline = true
+        val lp = LinearLayout.LayoutParams(-1, -2)
+        parent.addView(box, lp)
+        return box
+    }
+
+    private fun divider(parent: LinearLayout) {
+        if (parent.childCount == 0) return
+        val d = View(this)
+        d.setBackgroundColor(Pal.line(this))
+        parent.addView(d, LinearLayout.LayoutParams(-1, dp(1)))
+    }
+
+    private fun plainRow(parent: LinearLayout, label: String, value: TextView): Pair<LinearLayout, TextView> {
+        divider(parent)
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(dp(14), dp(14), dp(14), dp(14))
+        val l = TextView(this)
+        l.text = label
+        l.setTextColor(Pal.text(this))
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(value)
+        parent.addView(r)
+        return Pair(r, value)
+    }
+
+    private fun valueText(text: String, mono: Boolean = false): TextView {
+        val v = TextView(this)
+        v.text = text
+        v.setTextColor(Pal.muted(this))
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        if (mono) v.setTypeface(android.graphics.Typeface.MONOSPACE)
+        v.direction = View.LAYOUT_DIRECTION_LTR
+        return v
+    }
+
+    private fun navRow(parent: LinearLayout, label: String, onClick: () -> Unit) {
+        divider(parent)
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(dp(14), dp(15), dp(14), dp(15))
+        val l = TextView(this)
+        l.text = label
+        l.setTextColor(Pal.text(this))
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
+        val chev = TextView(this)
+        chev.text = "‹"
+        chev.setTextColor(Pal.muted(this))
+        chev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        r.addView(chev)
+        r.setOnClickListener { onClick() }
+        parent.addView(r)
+    }
+
+    private fun switchRow(parent: LinearLayout, label: String, sub: String?, checked: Boolean,
+                          onChange: (Boolean) -> Unit) {
+        divider(parent)
+        val r = LinearLayout(this)
+        r.orientation = LinearLayout.HORIZONTAL
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.setPadding(dp(14), dp(12), dp(14), dp(12))
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        val l = TextView(this)
+        l.text = label
+        l.setTextColor(Pal.text(this))
+        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        col.addView(l)
+        if (!sub.isNullOrBlank()) {
+            val s = TextView(this)
+            s.text = sub
+            s.setTextColor(Pal.muted(this))
+            s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+            s.setPadding(0, dp(2), 0, 0)
+            col.addView(s)
+        }
+        r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val sw = Switch(this)
+        sw.isChecked = checked
+        sw.thumbTintList = android.content.res.ColorStateList.valueOf(
+            if (checked) Pal.accent(this) else Pal.muted(this))
+        sw.setOnCheckedChangeListener { _, v ->
+            sw.thumbTintList = android.content.res.ColorStateList.valueOf(
+                if (v) Pal.accent(this) else Pal.muted(this))
+            onChange(v)
+        }
+        r.addView(sw)
+        r.setOnClickListener { sw.isChecked = !sw.isChecked }
+        parent.addView(r)
+    }
+
+    private fun rounded(fill: Int, radius: Float, stroke: Int?, strokeWidth: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(fill)
+        g.cornerRadius = radius
+        if (stroke != null && strokeWidth > 0) g.setStroke(strokeWidth, stroke)
+        return g
+    }
+
+    private fun withAlpha(color: Int, alpha: Float): Int {
+        val a = (alpha * 255).toInt()
+        return android.graphics.Color.argb(a, android.graphics.Color.red(color),
+            android.graphics.Color.green(color), android.graphics.Color.blue(color))
+    }
+
+    // ---------------- actions ----------------
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != Activity.RESULT_OK) return
-        val uri: Uri = data?.data ?: return
+        val uri: android.net.Uri = data?.data ?: return
         try {
             if (requestCode == REQ_EXPORT) {
                 contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray()) }
@@ -162,7 +363,11 @@ class SettingsActivity : BaseActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun engineName(k: String) = when (k) {
-        "yahoo" -> "Yahoo"; "duckduckgo" -> "DuckDuckGo"; "bing" -> "Bing"; else -> "Google"
+        "duckduckgo" -> "DuckDuckGo"
+        "brave" -> "Brave Search"
+        "bing" -> "Bing"
+        "yahoo" -> "Yahoo"
+        else -> "Google"
     }
 
     private fun adblockSubtitle(): String {
@@ -174,66 +379,12 @@ class SettingsActivity : BaseActivity() {
     }
 
     private fun currentLang(): String {
-        val l = Prefs.lang(this)
-        return when {
-            l.startsWith("en") -> "English"
-            l.startsWith("fr") -> "Français"
-            l.startsWith("es") -> "Español"
-            l.startsWith("tr") -> "Türkçe"
+        return when (Prefs.lang(this)) {
+            "en" -> "English"
+            "fr" -> "Français"
+            "es" -> "Español"
+            "tr" -> "Türkçe"
             else -> getString(R.string.lang_arabic)
         }
-    }
-
-    private fun title(parent: LinearLayout, text: String) {
-        val t = TextView(this)
-        t.text = text
-        t.setTextColor(Pal.muted(this))
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-        t.setPadding(dp(6), dp(16), dp(6), dp(6))
-        parent.addView(t)
-    }
-
-    private fun row(parent: LinearLayout, label: String, value: String): Pair<LinearLayout, TextView> {
-        val r = LinearLayout(this)
-        r.orientation = LinearLayout.HORIZONTAL
-        r.gravity = Gravity.CENTER_VERTICAL
-        r.setBackgroundColor(Pal.surface(this))
-        r.setPadding(dp(14), dp(14), dp(14), dp(14))
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(0, dp(2), 0, dp(2))
-        r.layoutParams = lp
-        val l = TextView(this)
-        l.text = label
-        l.setTextColor(Pal.text(this))
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
-        val v = TextView(this)
-        v.text = value
-        v.setTextColor(Pal.muted(this))
-        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-        r.addView(v)
-        parent.addView(r)
-        return Pair(r, v)
-    }
-
-    private fun switchRow(parent: LinearLayout, label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        val r = LinearLayout(this)
-        r.orientation = LinearLayout.HORIZONTAL
-        r.gravity = Gravity.CENTER_VERTICAL
-        r.setBackgroundColor(Pal.surface(this))
-        r.setPadding(dp(14), dp(8), dp(14), dp(8))
-        val lp = LinearLayout.LayoutParams(-1, -2)
-        lp.setMargins(0, dp(2), 0, dp(2))
-        r.layoutParams = lp
-        val l = TextView(this)
-        l.text = label
-        l.setTextColor(Pal.text(this))
-        l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-        r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
-        val sw = Switch(this)
-        sw.isChecked = checked
-        sw.setOnCheckedChangeListener { _, b -> onChange(b) }
-        r.addView(sw)
-        parent.addView(r)
     }
 }

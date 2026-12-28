@@ -134,4 +134,12 @@
     <string name="site_name_label">Nombre del sitio</string>
     <string name="file_missing">Archivo no encontrado en la carpeta</string>
     <string name="no_app_for_file">Ninguna app abre este tipo de archivo</string>
+    <string name="appearance">Apariencia</string>
+    <string name="dark_mode_row">Modo oscuro (negro / rojo)</string>
+    <string name="dark_mode_row_sub">Cambia con el claro (blanco / azul)</string>
+    <string name="back">Atrás</string>
+    <string name="incognito_short">Privado</string>
+    <string name="close_all">Cerrar todo</string>
+    <string name="incognito_browse">Pestaña incógnito</string>
+    <string name="no_tabs_here">No hay pestañas abiertas aquí</string>
 </resources>

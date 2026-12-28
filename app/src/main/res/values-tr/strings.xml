@@ -134,4 +134,12 @@
     <string name="site_name_label">Site adı</string>
     <string name="file_missing">Dosya klasörde bulunamadı</string>
     <string name="no_app_for_file">Bu dosya türünü açan uygulama yok</string>
+    <string name="appearance">Görünüm</string>
+    <string name="dark_mode_row">Koyu mod (siyah / kırmızı)</string>
+    <string name="dark_mode_row_sub">Açık mod ile değişir (beyaz / mavi)</string>
+    <string name="back">Geri</string>
+    <string name="incognito_short">Gizli</string>
+    <string name="close_all">Tümünü kapat</string>
+    <string name="incognito_browse">Gizli sekme</string>
+    <string name="no_tabs_here">Bu bölümde açık sekme yok</string>
 </resources>

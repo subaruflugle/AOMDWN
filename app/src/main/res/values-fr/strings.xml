@@ -134,4 +134,12 @@
     <string name="site_name_label">Nom du site</string>
     <string name="file_missing">Fichier introuvable dans le dossier</string>
     <string name="no_app_for_file">Aucune app pour ce type de fichier</string>
+    <string name="appearance">Apparence</string>
+    <string name="dark_mode_row">Mode sombre (noir / rouge)</string>
+    <string name="dark_mode_row_sub">Bascule avec le clair (blanc / bleu)</string>
+    <string name="back">Retour</string>
+    <string name="incognito_short">Privé</string>
+    <string name="close_all">Tout fermer</string>
+    <string name="incognito_browse">Onglet privé</string>
+    <string name="no_tabs_here">Aucun onglet ouvert ici</string>
 </resources>

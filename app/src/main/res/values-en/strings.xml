@@ -134,4 +134,12 @@
     <string name="site_name_label">Site name</string>
     <string name="file_missing">File not found in the folder</string>
     <string name="no_app_for_file">No app can open this file type</string>
+    <string name="appearance">Appearance</string>
+    <string name="dark_mode_row">Dark mode (black / red)</string>
+    <string name="dark_mode_row_sub">Switches with light (white / blue)</string>
+    <string name="back">Back</string>
+    <string name="incognito_short">Incognito</string>
+    <string name="close_all">Close all</string>
+    <string name="incognito_browse">Incognito tab</string>
+    <string name="no_tabs_here">No open tabs in this section</string>
 </resources>
