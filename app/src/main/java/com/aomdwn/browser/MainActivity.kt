@@ -83,7 +83,6 @@ class MainActivity : AppCompatActivity() {
         Downloads.init(this)
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
-        askNotificationPermission()
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -156,9 +155,10 @@ class MainActivity : AppCompatActivity() {
         fab.setPadding(dp(15), dp(15), dp(15), dp(15))
         fab.visibility = View.GONE
         fab.setOnClickListener { showMediaSheet() }
+        fab.animate().alpha(0f).setDuration(0).start()
         val fabLp = FrameLayout.LayoutParams(dp(58), dp(58))
         fabLp.gravity = Gravity.BOTTOM or Gravity.END
-        fabLp.setMargins(0, 0, dp(16), dp(84))
+        fabLp.setMargins(0, 0, dp(16), dp(104))
         root.addView(fab, fabLp)
 
         setContentView(root)
@@ -212,6 +212,7 @@ class MainActivity : AppCompatActivity() {
         fbg.setStroke(dp(1), Pal.line(this))
         field.background = fbg
         field.setPadding(dp(10), 0, dp(6), 0)
+        field.layoutDirection = View.LAYOUT_DIRECTION_LTR
 
         val lock = ImageView(this)
         lock.setImageResource(R.drawable.ic_lock)
@@ -225,7 +226,8 @@ class MainActivity : AppCompatActivity() {
         address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         address.background = null
         address.isSingleLine = true
-        address.textDirection = View.TEXT_DIRECTION_RTL
+        address.textDirection = View.TEXT_DIRECTION_LTR
+        address.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         address.inputType = InputType.TYPE_TEXT_VARIATION_URI
         address.imeOptions = EditorInfo.IME_ACTION_GO
         address.setPadding(dp(8), 0, dp(8), 0)
@@ -289,11 +291,14 @@ class MainActivity : AppCompatActivity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         bar.setBackgroundColor(Pal.bg(this))
         bar.setPadding(dp(4), dp(6), dp(4), dp(8))
-        bar.addView(navButton(R.drawable.ic_back) { goBack() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(navButton(R.drawable.ic_forward) { goForward() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val backBtn = navButton(R.drawable.ic_back) { goBack() }
+        val fwdBtn = navButton(R.drawable.ic_forward) { goForward() }
+        if (rtl) { backBtn.scaleX = -1f; fwdBtn.scaleX = -1f }
+        bar.addView(backBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
+        bar.addView(fwdBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
         bar.addView(navButton(R.drawable.ic_home) { goHome() }, LinearLayout.LayoutParams(0, dp(44), 1f))
 
         val tabsBox = FrameLayout(this)
@@ -346,7 +351,10 @@ class MainActivity : AppCompatActivity() {
         AdBlocker.update(this) { _, _, _ -> }
     }
 
-    private fun askNotificationPermission() {
+    /** Asked the first time a download starts, never on launch. */
+    private fun maybeAskNotif() {
+        if (notifAsked) return
+        notifAsked = true
         if (android.os.Build.VERSION.SDK_INT < 33) return
         runCatching {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -466,6 +474,12 @@ class MainActivity : AppCompatActivity() {
                 }
                 return false
             }
+        }
+        web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (!fabWanted) return@setOnScrollChangeListener
+            val dy = scrollY - oldScrollY
+            if (dy > 6 && fab.alpha > 0.5f) fab.animate().alpha(0f).setDuration(140).start()
+            else if (dy < -6 && fab.alpha < 0.5f) fab.animate().alpha(1f).setDuration(140).start()
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -704,6 +718,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ---------------- media ----------------
+    private var fabWanted = false
+    private var notifAsked = false
+
+    private fun syncFab() {
+        fab.visibility = if (fabWanted) View.VISIBLE else View.GONE
+    }
+
     private fun showMediaSheet() {
         if (media.isEmpty()) { toast(getString(R.string.no_media)); return }
         val labels = media.map { m ->
@@ -733,6 +754,7 @@ class MainActivity : AppCompatActivity() {
             when (i) {
                 0 -> { images.forEach { downloadDirect(it) }; toast("بدأ تنزيل " + images.size + " صورة") }
                 1 -> {
+                    maybeAskNotif()
                     images.forEachIndexed { idx, it ->
                         Downloads.add(it.url, DlKind.DIRECT, "chapter_" + (idx + 1) + "_" + nameFor(it, DlKind.DIRECT), "auto")
                     }
@@ -793,6 +815,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadDirect(item: MediaItem) {
+        maybeAskNotif()
         Downloads.add(item.url, DlKind.DIRECT, nameFor(item, DlKind.DIRECT), "auto")
         toast(getString(R.string.downloads_started))
     }
@@ -806,7 +829,9 @@ class MainActivity : AppCompatActivity() {
             val list = MediaSniffer.parse(json)
             runOnUiThread {
                 media = list
-                fab.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+                fabWanted = list.isNotEmpty()
+                fab.animate().alpha(if (fabWanted) 1f else 0f).setDuration(160).start()
+                syncFab()
             }
         }
 
