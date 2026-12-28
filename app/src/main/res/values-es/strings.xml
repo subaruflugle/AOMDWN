@@ -27,7 +27,7 @@
     <string name="empty_history">El historial está vacío</string>
     <string name="no_media">No hay multimedia en esta página</string>
     <string name="open_folder">Abrir carpeta</string>
-    <string name="saved_in">Todo se guarda en /.AOMDWN</string>
+    <string name="saved_in">Todo se guarda en /AOMDWN</string>
     <string name="clear_on_exit">Borrar datos al salir</string>
     <string name="desktop_site">Sitio de escritorio</string>
     <string name="find_in_page">Buscar en la página</string>

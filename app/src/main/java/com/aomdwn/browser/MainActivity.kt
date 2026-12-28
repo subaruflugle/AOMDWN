@@ -459,6 +459,7 @@ class MainActivity : BaseActivity() {
                 super.onPageStarted(view, url, favicon)
                 lastLoadHost = hostOf(url)
                 lastLoadAt = System.currentTimeMillis()
+                maybeHeadDownload(view, url)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -477,6 +478,10 @@ class MainActivity : BaseActivity() {
                 val u = request.url.toString()
                 if (!u.startsWith("http")) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+                    return true
+                }
+                if (looksLikeFile(u) && !u.contains("start.html")) {
+                    startFileDownload(u, null, null)
                     return true
                 }
                 val cleaned = cleanUrl(u)
@@ -841,6 +846,54 @@ class MainActivity : BaseActivity() {
     }
 
     /** A page that is itself a file (…/app.apk, …/clip.mp4): show the media button for it. */
+    private fun startFileDownload(url: String, cd: String?, mime: String?) {
+        maybeAskNotif()
+        val name = fileNameFor(url, cd, mime)
+        Downloads.add(url, DlKind.DIRECT, name, "auto", tab().web.url)
+        toast(getString(R.string.downloads_started) + " · " + name)
+    }
+
+    /**
+     * Pages that answer with a file (video, pdf, octet-stream, attachment) never reach the
+     * DownloadListener, because the WebView renders them. Ask the server with HEAD and, when the
+     * answer is a download, stop the page and take it through the download queue instead.
+     */
+    private fun maybeHeadDownload(view: WebView, url: String) {
+        if (!url.startsWith("http") || url.contains("start.html") || looksLikeFile(url)) return
+        Thread {
+            var dl = false
+            var mime: String? = null
+            var cd: String? = null
+            runCatching {
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "HEAD"
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.instanceFollowRedirects = true
+                Downloads.defaultUa?.let { conn.setRequestProperty("User-Agent", it) }
+                android.webkit.CookieManager.getInstance().getCookie(url)?.let { conn.setRequestProperty("Cookie", it) }
+                val code = conn.responseCode
+                if (code in 200..399) {
+                    val m = conn.contentType?.substringBefore(';')?.trim()?.lowercase() ?: ""
+                    mime = m
+                    cd = conn.getHeaderField("Content-Disposition")
+                    val attach = cd?.lowercase()?.contains("attachment") == true
+                    val displayable = m.isEmpty() || m.startsWith("text/") || m.startsWith("image/") ||
+                        m.startsWith("application/xhtml") || m.startsWith("application/json") ||
+                        m.startsWith("application/xml")
+                    dl = attach || (!displayable && (m.startsWith("application/") || m.startsWith("video/") ||
+                        m.startsWith("audio/") || m.startsWith("font/") || m.startsWith("multipart/")))
+                }
+            }
+            if (!dl) return@Thread
+            runOnUiThread {
+                if (view.url != url) return@runOnUiThread
+                view.stopLoading()
+                startFileDownload(url, cd, mime)
+            }
+        }.start()
+    }
+
     private fun sniffDirectFile(url: String) {
         if (url.startsWith("file://") || url.contains("start.html")) return
         if (!looksLikeFile(url)) return

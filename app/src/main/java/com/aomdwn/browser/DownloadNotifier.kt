@@ -47,18 +47,24 @@ object DownloadNotifier {
         return b.build()
     }
 
+    private fun canPost(c: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return true
+        return androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
     fun started(c: Context, name: String) {
-        if (!Prefs.dlNotif(c)) return
+        if (!Prefs.dlNotif(c) || !canPost(c)) return
         runCatching { manager(c)?.notify(1001, build(c, c.getString(R.string.notif_downloading), name + c.getString(R.string.notif_tap_folder), true)) }
     }
 
     fun done(c: Context, name: String) {
-        if (!Prefs.dlNotif(c)) return
+        if (!Prefs.dlNotif(c) || !canPost(c)) return
         runCatching { manager(c)?.notify(1002, build(c, c.getString(R.string.notif_done), name + c.getString(R.string.notif_tap_open), false)) }
     }
 
     fun failed(c: Context, name: String) {
-        if (!Prefs.dlNotif(c)) return
+        if (!Prefs.dlNotif(c) || !canPost(c)) return
         runCatching { manager(c)?.notify(1003, build(c, c.getString(R.string.notif_failed), name + c.getString(R.string.notif_tap_open), false)) }
     }
 }

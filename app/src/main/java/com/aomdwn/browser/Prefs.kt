@@ -19,7 +19,17 @@ object Prefs {
     fun engine(c: Context) = sp(c).getString("engine", "google") ?: "google"
     fun setEngine(c: Context, v: String) = sp(c).edit().putString("engine", v).apply()
 
-    fun downloadPath(c: Context) = sp(c).getString("dl_path", "/.AOMDWN") ?: "/.AOMDWN"
+    /** Folder name under Download/. DownloadManager mangles a leading dot (".AOMDWN" -> "_.AOMDWN"),
+        so the folder is a plain name and any old stored value is cleaned to match. */
+    fun downloadPath(c: Context): String = sanitizeFolder(sp(c).getString("dl_path", FOLDER))
+
+    fun sanitizeFolder(raw: String?): String {
+        val last = (raw ?: FOLDER).replace("\\", "/").split("/").lastOrNull { it.isNotBlank() } ?: FOLDER
+        val clean = last.trim().trimStart('.', '_').trim()
+        return clean.ifBlank { FOLDER }
+    }
+
+    const val FOLDER = "AOMDWN"
     fun setDownloadPath(c: Context, v: String) = sp(c).edit().putString("dl_path", v).apply()
 
     fun clearOnExit(c: Context) = sp(c).getBoolean("clear_exit", false)

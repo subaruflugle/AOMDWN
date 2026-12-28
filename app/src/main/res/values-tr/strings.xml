@@ -27,7 +27,7 @@
     <string name="empty_history">Geçmiş boş</string>
     <string name="no_media">Bu sayfada medya yok</string>
     <string name="open_folder">Klasörü aç</string>
-    <string name="saved_in">Her şey /.AOMDWN içine kaydedilir</string>
+    <string name="saved_in">Her şey /AOMDWN içine kaydedilir</string>
     <string name="clear_on_exit">Çıkışta verileri temizle</string>
     <string name="desktop_site">Masaüstü sitesi</string>
     <string name="find_in_page">Sayfada bul</string>

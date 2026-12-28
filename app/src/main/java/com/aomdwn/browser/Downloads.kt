@@ -127,10 +127,10 @@ object Downloads {
 
     // ---------- direct (DownloadManager handles resume) ----------
     private fun startDirect(c: Context, t: DlTask) {
-        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDWN" }
+        val sub = Prefs.downloadPath(c)
         val req = DownloadManager.Request(Uri.parse(t.url))
             .setTitle(t.name)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/${t.name}")
         runCatching {
             req.addRequestHeader("User-Agent",
@@ -322,7 +322,7 @@ object Downloads {
     }
 
     fun saveToPublic(c: Context, bytes: ByteArray, name: String, mime: String) {
-        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDWN" }
+        val sub = Prefs.downloadPath(c)
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
