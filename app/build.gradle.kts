@@ -11,14 +11,15 @@ android {
         applicationId = "com.aomdwn.browser"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
     }
 
-    // The key that signs the app never sits in the repository: it comes in as a file the build machine makes from
-    // a secret, so a public repository cannot hand anyone the key to publish an update in this app's name.
+
     signingConfigs {
         create("release") {
+            // The key that signs the app never sits in the repository: it comes in as a file the build machine makes
+            // from a secret, so a public repository cannot hand anyone the key to publish an update in this app's name.
             val store = System.getenv("AOMDWN_STORE_FILE")
             if (!store.isNullOrBlank()) {
                 storeFile = file(store)

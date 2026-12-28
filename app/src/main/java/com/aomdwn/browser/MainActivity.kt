@@ -2,23 +2,31 @@ package com.aomdwn.browser
 
 import android.annotation.SuppressLint
 import android.app.DownloadManager
+import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.graphics.Typeface
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.os.Environment
+import android.print.PrintAttributes
+import android.print.PrintManager
 import android.text.InputType
+import android.util.Rational
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
-import android.webkit.URLUtil
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -36,6 +44,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
 
@@ -52,6 +61,10 @@ class MainActivity : AppCompatActivity() {
     private var current = 0
     private lateinit var db: HistoryDb
     private var media: List<MediaItem> = emptyList()
+    private var lastBlockedSeen = 0
+    private var lastLoadHost: String = ""
+    private var lastLoadAt: Long = 0L
+    private var isFullscreen = false
 
     inner class Tab(var url: String = "about:blank", var incognito: Boolean = false) {
         lateinit var web: WebView
@@ -63,11 +76,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = HistoryDb(this)
+        Downloads.init(this)
+        AdBlocker.load(this)
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
             .isAppearanceLightStatusBars = !Pal.night(this)
-        AdBlocker.load(this)
         CookieManager.getInstance().setAcceptCookie(Prefs.cookies(this))
         buildUi()
         newTab(null, false)
@@ -97,7 +111,6 @@ class MainActivity : AppCompatActivity() {
         column.orientation = LinearLayout.VERTICAL
         root.addView(column, FrameLayout.LayoutParams(-1, -1))
 
-        // top bar
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
@@ -120,6 +133,7 @@ class MainActivity : AppCompatActivity() {
         shield.setTextColor(Pal.accent(this))
         shield.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         shield.setPadding(dp(10), 0, dp(4), 0)
+        shield.setOnClickListener { startActivity(Intent(this, StatsActivity::class.java)) }
         urlWrap.addView(shield)
 
         address = EditText(this)
@@ -217,22 +231,39 @@ class MainActivity : AppCompatActivity() {
         s.setSupportZoom(true)
         s.builtInZoomControls = true
         s.displayZoomControls = false
+        s.blockNetworkImage = Prefs.blockImages(this)
         s.textZoom = Prefs.font(this)
         s.userAgentString = s.userAgentString + " AOMDWN/1.0"
+        s.setSupportMultipleWindows(false)
+        s.javaScriptCanOpenWindowsAutomatically = false
         web.setBackgroundColor(if (incognito) Pal.surface(this) else Pal.bg(this))
         web.addJavascriptInterface(Bridge(), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (Prefs.adblock(this@MainActivity) && AdBlocker.shouldBlock(request.url.toString())) {
-                    runOnUiThread { shield.text = AdBlocker.count().toString() }
+                    runOnUiThread {
+                        val now = AdBlocker.count()
+                        if (now != lastBlockedSeen) {
+                            Stats.blocked(this@MainActivity, now - lastBlockedSeen)
+                            lastBlockedSeen = now
+                            shield.text = now.toString()
+                        }
+                    }
                     return WebResourceResponse("text/plain", "utf-8", null)
                 }
                 return null
             }
 
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                lastLoadHost = hostOf(url)
+                lastLoadAt = System.currentTimeMillis()
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
                 if (!tab.incognito) db.add(view.title ?: url, url)
+                if (Prefs.darkSites(this@MainActivity)) view.evaluateJavascript(DarkMode.JS, null)
                 view.evaluateJavascript(MediaSniffer.JS, null)
             }
 
@@ -241,6 +272,15 @@ class MainActivity : AppCompatActivity() {
                 if (!u.startsWith("http")) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
                     return true
+                }
+                if (Prefs.blockRedirects(this@MainActivity)) {
+                    val newHost = hostOf(u)
+                    val quick = System.currentTimeMillis() - lastLoadAt < 1800
+                    val crossHost = newHost.isNotEmpty() && lastLoadHost.isNotEmpty() && newHost != lastLoadHost
+                    if (!request.hasGesture() && quick && crossHost) {
+                        toast("اتمنع تحويل: " + newHost)
+                        return true
+                    }
                 }
                 return false
             }
@@ -254,6 +294,21 @@ class MainActivity : AppCompatActivity() {
             override fun onReceivedTitle(view: WebView, title: String?) {
                 tab.title = title ?: ""
                 if (tabs.getOrNull(current) === tab) address.setText(view.url ?: "")
+            }
+            override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+                if (Prefs.blockPopups(this@MainActivity)) {
+                    toast("اتمنع نافذة منبثقة")
+                    return false
+                }
+                return false
+            }
+            override fun onPermissionRequest(request: PermissionRequest) {
+                if (Prefs.blockSiteNotifs(this@MainActivity)) {
+                    request.deny()
+                    toast("اتمنع طلب إذن من الموقع")
+                } else {
+                    request.grant(request.resources)
+                }
             }
         }
         tabs.add(tab)
@@ -269,6 +324,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun tab(): Tab = tabs[current]
 
+    private fun hostOf(url: String): String = try { Uri.parse(url).host ?: "" } catch (e: Exception) { "" }
+
     private fun refreshChrome() {
         tabBadge.text = tabs.size.toString()
         incognitoBar.visibility = if (tab().incognito) View.VISIBLE else View.GONE
@@ -277,7 +334,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showTabs() {
-        val names = tabs.mapIndexed { i, t ->
+        val names = tabs.map { t ->
             val title = if (t.title.isBlank()) (t.web.url ?: getString(R.string.new_tab)) else t.title
             (if (t.incognito) "◌ " else "") + title
         }.toTypedArray()
@@ -328,29 +385,35 @@ class MainActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val popup = PopupMenu(this, anchor)
-        popup.menu.add(getString(R.string.new_tab))
-        popup.menu.add(getString(R.string.incognito))
-        popup.menu.add(getString(R.string.history))
-        popup.menu.add(getString(R.string.downloads))
-        popup.menu.add(getString(R.string.desktop_site))
-        popup.menu.add(getString(R.string.settings))
-        popup.menu.add(getString(R.string.close) + " " + getString(R.string.tabs))
+        popup.menu.add(0, 1, 0, getString(R.string.new_tab))
+        popup.menu.add(0, 2, 1, getString(R.string.incognito))
+        popup.menu.add(0, 3, 2, getString(R.string.reader))
+        popup.menu.add(0, 4, 3, getString(R.string.dark_sites))
+        popup.menu.add(0, 5, 4, getString(R.string.block_images))
+        popup.menu.add(0, 6, 5, getString(R.string.save_pdf))
+        popup.menu.add(0, 7, 6, getString(R.string.pip))
+        popup.menu.add(0, 8, 7, getString(R.string.fullscreen))
+        popup.menu.add(0, 9, 8, getString(R.string.install_site))
+        popup.menu.add(0, 10, 9, getString(R.string.downloads))
+        popup.menu.add(0, 11, 10, getString(R.string.history))
+        popup.menu.add(0, 12, 11, getString(R.string.desktop_site))
+        popup.menu.add(0, 13, 12, getString(R.string.settings))
+        popup.menu.add(0, 14, 13, getString(R.string.close))
         popup.setOnMenuItemClickListener { item ->
-            when (item.title.toString()) {
-                getString(R.string.new_tab) -> newTab(null, false)
-                getString(R.string.incognito) -> newTab(null, true)
-                getString(R.string.history) -> startActivity(Intent(this, HistoryActivity::class.java))
-                getString(R.string.downloads) -> openDownloads()
-                getString(R.string.desktop_site) -> {
-                    val s = tab().web.settings
-                    s.userAgentString = if (s.userAgentString.contains("Mobile")) {
-                        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-                    } else {
-                        s.userAgentString.replace(" AOMDWN/1.0", "") + " AOMDWN/1.0"
-                    }
-                    tab().web.reload()
-                }
-                getString(R.string.settings) -> startActivity(Intent(this, SettingsActivity::class.java))
+            when (item.itemId) {
+                1 -> newTab(null, false)
+                2 -> newTab(null, true)
+                3 -> toggleReader()
+                4 -> { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() }
+                5 -> { Prefs.setBlockImages(this, !Prefs.blockImages(this)); tab().web.settings.blockNetworkImage = Prefs.blockImages(this); tab().web.reload() }
+                6 -> savePdf()
+                7 -> enterPip()
+                8 -> toggleFullscreen()
+                9 -> installSite()
+                10 -> startActivity(Intent(this, DownloadsActivity::class.java))
+                11 -> startActivity(Intent(this, HistoryActivity::class.java))
+                12 -> toggleDesktop()
+                13 -> startActivity(Intent(this, SettingsActivity::class.java))
                 else -> closeTab(current)
             }
             true
@@ -358,9 +421,82 @@ class MainActivity : AppCompatActivity() {
         popup.show()
     }
 
-    private fun openDownloads() {
-        runCatching { startActivity(Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)) }
-            .onFailure { toast(getString(R.string.saved_in)) }
+    private fun toggleDesktop() {
+        val s = tab().web.settings
+        s.userAgentString = if (s.userAgentString.contains("Mobile")) {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+        } else {
+            s.userAgentString.replace(" AOMDWN/1.0", "") + " AOMDWN/1.0"
+        }
+        tab().web.reload()
+    }
+
+    private fun toggleReader() {
+        tab().web.evaluateJavascript(Reader.JS, null)
+    }
+
+    private fun savePdf() {
+        try {
+            val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
+            val adapter = tab().web.createPrintDocumentAdapter("AOMDWN")
+            pm.print("AOMDWN", adapter, PrintAttributes.Builder().build())
+            toast("اختار «حفظ كـ PDF» من شاشة الطباعة")
+        } catch (e: Exception) {
+            toast("مش قادر أفتح الطباعة: " + e.message)
+        }
+    }
+
+    private fun enterPip() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
+            } catch (e: Exception) {
+                toast("صورة في صورة مش مدعومة هنا")
+            }
+        } else toast("محتاج أندرويد 8 أو أحدث")
+    }
+
+    private fun toggleFullscreen() {
+        val ctrl = if (Build.VERSION.SDK_INT >= 30) window.insetsController else null
+        if (!isFullscreen) {
+            if (Build.VERSION.SDK_INT >= 30 && ctrl != null) {
+                ctrl.hide(WindowInsets.Type.systemBars())
+                ctrl.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+            }
+            isFullscreen = true
+        } else {
+            if (Build.VERSION.SDK_INT >= 30 && ctrl != null) ctrl.show(WindowInsets.Type.systemBars())
+            else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_VISIBLE
+            }
+            isFullscreen = false
+        }
+    }
+
+    private fun installSite() {
+        val url = tab().web.url ?: return
+        val host = hostOf(url).ifEmpty { "AOMDWN" }
+        if (Build.VERSION.SDK_INT >= 26) {
+            try {
+                val sm = getSystemService(ShortcutManager::class.java)
+                val bmp = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+                val icon = Icon.createWithBitmap(bmp)
+                val shortcut = ShortcutInfo.Builder(this, "site_" + host.hashCode())
+                    .setShortLabel(host)
+                    .setLongLabel(host)
+                    .setIcon(icon)
+                    .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
+                    .build()
+                sm.requestPinShortcut(shortcut, null)
+                toast("اطلب تثبيت «" + host + "» على الشاشة")
+            } catch (e: Exception) {
+                toast("مش قادر أضيف الاختصار")
+            }
+        } else toast("محتاج أندرويد 8 أو أحدث")
     }
 
     // ---------------- media ----------------
@@ -370,11 +506,19 @@ class MainActivity : AppCompatActivity() {
             val list = MediaSniffer.parse(json)
             runOnUiThread {
                 media = list
-                if (list.isEmpty()) {
-                    fab.visibility = View.GONE
-                } else {
-                    fab.visibility = View.VISIBLE
-                    fab.alpha = 1f
+                fab.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+            }
+        }
+
+        @JavascriptInterface
+        fun onReader(json: String) {
+            runCatching {
+                val o = JSONObject(json)
+                val title = o.optString("title", "")
+                val html = o.optString("html", "")
+                runOnUiThread {
+                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity))
+                    tab().web.loadDataWithBaseURL(tab().web.url, page, "text/html", "utf-8", null)
                 }
             }
         }
@@ -384,37 +528,77 @@ class MainActivity : AppCompatActivity() {
         if (media.isEmpty()) { toast(getString(R.string.no_media)); return }
         val labels = media.map { m ->
             val kind = when (m.kind) {
-                "video" -> "فيديو"
-                "audio" -> "صوت"
-                "image" -> "صورة"
-                else -> "ملف"
+                "video" -> "فيديو"; "audio" -> "صوت"; "image" -> "صورة"; else -> "ملف"
             }
-            "$kind · " + (m.label.ifBlank { Uri.parse(m.url).lastPathSegment ?: m.url })
+            val tail = Uri.parse(m.url).lastPathSegment ?: m.url
+            "$kind · " + (if (m.label.isBlank()) tail else m.label)
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.media_found) + " (" + media.size + ")")
-            .setItems(labels) { _, which -> download(media[which]) }
-            .setPositiveButton(getString(R.string.download_all)) { _, _ -> media.forEach { download(it) } }
+            .setItems(labels) { _, which -> chooseQuality(media[which]) }
+            .setPositiveButton(getString(R.string.download_all)) { _, _ -> media.forEach { downloadDirect(it) } }
             .setNegativeButton(getString(R.string.close)) { _, _ -> }
             .show()
     }
 
-    private fun download(item: MediaItem) {
-        val name = URLUtil.guessFileName(item.url, null, null)
-        val sub = Prefs.downloadPath(this).trimStart('/').ifBlank { ".AOMDOWN" }
-        val req = DownloadManager.Request(Uri.parse(item.url))
-            .setTitle(name)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/$name")
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(true)
-        val cookies = CookieManager.getInstance().getCookie(item.url)
-        if (!cookies.isNullOrBlank()) req.addRequestHeader("Cookie", cookies)
-        val ua = tab().web.settings.userAgentString
-        req.addRequestHeader("User-Agent", ua)
-        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        dm.enqueue(req)
-        toast(getString(R.string.downloads_started) + " → /$sub")
+    private fun chooseQuality(item: MediaItem) {
+        val isHls = item.url.contains(".m3u8")
+        if (!isHls) {
+            val opts = arrayOf("الجودة الأصلية", "صوت فقط (M4A)")
+            AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
+                .setItems(opts) { _, i ->
+                    if (i == 0) downloadDirect(item) else downloadAudio(item)
+                }.show()
+            return
+        }
+        toast("بقرا جودات الفيديو…")
+        Thread {
+            val variants = runCatching { Downloads.parseMaster(item.url) }.getOrDefault(emptyList())
+            runOnUiThread {
+                if (variants.isEmpty()) {
+                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
+                        .setItems(arrayOf("أفضل جودة متاحة", "صوت فقط")) { _, i ->
+                            val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
+                            Downloads.add(item.url, kind, nameFor(item, kind), "auto")
+                            toast(getString(R.string.downloads_started))
+                        }.show()
+                } else {
+                    val labels = variants.map { it.second }.toTypedArray()
+                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
+                        .setItems(labels) { _, i ->
+                            Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
+                            toast(getString(R.string.downloads_started))
+                        }
+                        .setNegativeButton("صوت فقط") { _, _ ->
+                            Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                            toast(getString(R.string.downloads_started))
+                        }
+                        .show()
+                }
+            }
+        }.start()
+    }
+
+    private fun nameFor(item: MediaItem, kind: DlKind): String {
+        val base = Uri.parse(item.url).lastPathSegment?.substringBefore("?") ?: "media"
+        val clean = base.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
+        return when (kind) {
+            DlKind.AUDIO -> clean.substringBeforeLast(".") + ".m4a"
+            DlKind.HLS -> clean.substringBeforeLast(".") + ".ts"
+            else -> clean
+        }
+    }
+
+    private fun downloadDirect(item: MediaItem) {
+        val name = nameFor(item, DlKind.DIRECT)
+        Downloads.add(item.url, DlKind.DIRECT, name, "auto")
+        toast(getString(R.string.downloads_started))
+    }
+
+    private fun downloadAudio(item: MediaItem) {
+        val name = nameFor(item, DlKind.AUDIO)
+        Downloads.add(item.url, if (item.url.contains(".m3u8")) DlKind.AUDIO else DlKind.AUDIO, name, "auto")
+        toast(getString(R.string.downloads_started))
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()

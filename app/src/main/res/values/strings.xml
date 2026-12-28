@@ -34,4 +34,20 @@
     <string name="reload">إعادة تحميل</string>
     <string name="close">إغلاق</string>
     <string name="downloads_started">بدأ التنزيل</string>
+    <string name="reader">وضع القراءة</string>
+    <string name="dark_sites">وضع غامق للمواقع</string>
+    <string name="block_images">حجب الصور</string>
+    <string name="save_pdf">حفظ الصفحة PDF</string>
+    <string name="pip">صورة في صورة</string>
+    <string name="fullscreen">ملء الشاشة</string>
+    <string name="install_site">تثبيت الموقع كأيقونة</string>
+    <string name="pick_quality">اختار الجودة</string>
+    <string name="stats">الإحصائيات</string>
+    <string name="backup">نسخة احتياطية</string>
+    <string name="export_settings">تصدير الإعدادات</string>
+    <string name="import_settings">استيراد الإعدادات</string>
+    <string name="block_popups">منع النوافذ المنبثقة</string>
+    <string name="block_redirects">منع إعادة التوجيه</string>
+    <string name="block_site_notifs">حجب إشعارات المواقع</string>
+    <string name="queue">في الطابور</string>
 </resources>

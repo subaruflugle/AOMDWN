@@ -1,0 +1,346 @@
+package com.aomdwn.browser
+
+import android.app.DownloadManager
+import android.content.ContentValues
+import android.content.Context
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.CopyOnWriteArrayList
+
+enum class DlKind { DIRECT, HLS, AUDIO }
+enum class DlStatus { QUEUED, RUNNING, PAUSED, DONE, FAILED }
+
+data class DlTask(
+    val id: Long,
+    val url: String,
+    val kind: DlKind,
+    val name: String,
+    val quality: String = "auto",
+    var status: DlStatus = DlStatus.QUEUED,
+    var done: Long = 0,
+    var total: Long = 0,
+    var speed: Long = 0,
+    var segDone: Int = 0,
+    var segTotal: Int = 0,
+    var error: String? = null
+)
+
+/**
+ * Download queue. Direct files go through DownloadManager (it resumes by itself).
+ * HLS goes through our own segment loop with persisted progress, so a lost
+ * connection resumes where it stopped instead of starting over.
+ * Audio-only downloads the media, then extracts the audio track into .m4a.
+ */
+object Downloads {
+    private val tasks = CopyOnWriteArrayList<DlTask>()
+    private var nextId = 1L
+    private val dmIds = HashMap<Long, Long>()
+    private val running = HashSet<Long>()
+    @Volatile private var ctx: Context? = null
+
+    fun init(c: Context) {
+        ctx = c.applicationContext
+        if (tasks.isEmpty()) load()
+    }
+
+    fun all(): List<DlTask> = tasks.sortedByDescending { it.id }
+
+    fun add(url: String, kind: DlKind, name: String, quality: String): DlTask {
+        val t = DlTask(nextId++, url, kind, name, quality)
+        tasks.add(0, t)
+        persist()
+        start(t)
+        return t
+    }
+
+    fun pause(id: Long) {
+        val t = tasks.firstOrNull { it.id == id } ?: return
+        t.status = DlStatus.PAUSED
+        dmIds[id]?.let { dmid ->
+            ctx?.let { (it.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).remove(dmid) }
+            dmIds.remove(id)
+        }
+        persist()
+    }
+
+    fun resume(id: Long) {
+        val t = tasks.firstOrNull { it.id == id } ?: return
+        if (t.status == DlStatus.DONE) return
+        t.status = DlStatus.QUEUED
+        t.error = null
+        start(t)
+    }
+
+    fun remove(id: Long) {
+        pause(id)
+        tasks.removeAll { it.id == id }
+        persist()
+    }
+
+    fun clearFinished() {
+        tasks.removeAll { it.status == DlStatus.DONE }
+        persist()
+    }
+
+    private fun start(t: DlTask) {
+        val c = ctx ?: return
+        synchronized(running) { if (!running.add(t.id)) return }
+        t.status = DlStatus.RUNNING
+        persist()
+        when (t.kind) {
+            DlKind.DIRECT -> startDirect(c, t)
+            else -> Thread { runHls(c, t) }.start()
+        }
+    }
+
+    // ---------- direct (DownloadManager handles resume) ----------
+    private fun startDirect(c: Context, t: DlTask) {
+        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDOWN" }
+        val req = DownloadManager.Request(Uri.parse(t.url))
+            .setTitle(t.name)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/${t.name}")
+        val dm = c.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+        val dmid = dm.enqueue(req)
+        dmIds[t.id] = dmid
+        Thread {
+            while (true) {
+                Thread.sleep(700)
+                val cur = tasks.firstOrNull { it.id == t.id } ?: return@Thread
+                if (cur.status != DlStatus.RUNNING) return@Thread
+                val q = DownloadManager.Query().setFilterById(dmid)
+                dm.query(q).use { cs ->
+                    if (!cs.moveToFirst()) return@Thread
+                    val bytes = cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    val total = cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val st = cs.getInt(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                    cur.done = bytes
+                    if (total > 0) cur.total = total
+                    when (st) {
+                        DownloadManager.STATUS_SUCCESSFUL -> { cur.status = DlStatus.DONE; cur.done = cur.total; persist(); return@Thread }
+                        DownloadManager.STATUS_FAILED -> { cur.status = DlStatus.FAILED; persist(); return@Thread }
+                    }
+                }
+            }
+        }.start()
+    }
+
+    // ---------- HLS / audio ----------
+    private fun runHls(c: Context, t: DlTask) {
+        try {
+            val variants = if (t.url.contains(".m3u8")) parseMaster(t.url) else emptyList()
+            val mediaUrl = when {
+                variants.isEmpty() -> t.url
+                t.quality == "auto" -> variants.first().first
+                else -> (variants.firstOrNull { it.second == t.quality } ?: variants.first()).first
+            }
+            val segs = parseMedia(mediaUrl)
+            if (segs.isEmpty()) throw IllegalStateException("playlist فاضي")
+            t.segTotal = segs.size
+            val cacheDir = File(c.cacheDir, "hls_${t.id}")
+            cacheDir.mkdirs()
+            var i = t.segDone
+            val startBytes = t.done
+            var lastTick = System.currentTimeMillis()
+            var bytesAtTick = startBytes
+            while (i < segs.size) {
+                if (t.status != DlStatus.RUNNING) return
+                val f = File(cacheDir, "seg_$i")
+                if (!f.exists() || f.length() == 0L) {
+                    val data = fetch(segs[i])
+                    f.writeBytes(data)
+                }
+                t.done += f.length()
+                i++
+                t.segDone = i
+                val now = System.currentTimeMillis()
+                if (now - lastTick > 900) {
+                    t.speed = (t.done - bytesAtTick) * 1000 / (now - lastTick)
+                    lastTick = now
+                    bytesAtTick = t.done
+                    persist()
+                }
+            }
+            t.total = t.done
+            val outName = if (t.name.endsWith(".ts") || t.name.endsWith(".mp4")) t.name else t.name + ".ts"
+            if (t.kind == DlKind.AUDIO) {
+                val merged = File(c.cacheDir, "dl_${t.id}.mp4")
+                merge(cacheDir, merged, segs.size)
+                val audio = File(c.cacheDir, "audio_${t.id}.m4a")
+                extractAudio(merged, audio)
+                saveToPublic(c, audio.readBytes(), outName.replace(".ts", ".m4a"), "audio/mp4")
+            } else {
+                val merged = File(c.cacheDir, "dl_${t.id}.ts")
+                merge(cacheDir, merged, segs.size)
+                saveToPublic(c, merged.readBytes(), outName, "video/mp2t")
+                merged.delete()
+            }
+            cacheDir.deleteRecursively()
+            t.status = DlStatus.DONE
+            t.done = t.total
+            persist()
+        } catch (e: Exception) {
+            t.error = e.message
+            t.status = DlStatus.FAILED
+            persist()
+        } finally {
+            synchronized(running) { running.remove(t.id) }
+        }
+    }
+
+    /** Master playlist -> list of (url, label) pairs like 1080p / 720p. */
+    fun parseMaster(url: String): List<Pair<String, String>> {
+        val text = String(fetch(url))
+        val out = ArrayList<Pair<String, String>>()
+        val lines = text.lines()
+        for ((idx, line) in lines.withIndex()) {
+            if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+            val res = Regex("RESOLUTION=\\d+x(\\d+)").find(line)?.groupValues?.get(1)
+            val next = lines.getOrNull(idx + 1)?.trim().orEmpty()
+            if (next.isEmpty() || next.startsWith("#")) continue
+            out.add(Pair(absolute(url, next), if (res != null) "${res}p" else "auto"))
+        }
+        return out
+    }
+
+    private fun parseMedia(url: String): List<String> {
+        val text = String(fetch(url))
+        val out = ArrayList<String>()
+        text.lines().forEach { l ->
+            val s = l.trim()
+            if (s.isNotEmpty() && !s.startsWith("#")) out.add(absolute(url, s))
+        }
+        return out
+    }
+
+    private fun absolute(base: String, rel: String): String {
+        return try { URL(URL(base), rel).toString() } catch (e: Exception) { rel }
+    }
+
+    private fun fetch(url: String): ByteArray {
+        var attempt = 0
+        while (true) {
+            try {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000
+                conn.readTimeout = 25000
+                conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) AOMDWN/1.0")
+                conn.instanceFollowRedirects = true
+                val bytes = conn.inputStream.use { it.readBytes() }
+                conn.disconnect()
+                return bytes
+            } catch (e: Exception) {
+                attempt++
+                if (attempt >= 3) throw e
+                Thread.sleep(1200L * attempt)
+            }
+        }
+    }
+
+    private fun merge(dir: File, out: File, count: Int) {
+        FileOutputStream(out).use { fos ->
+            for (i in 0 until count) {
+                val f = File(dir, "seg_$i")
+                if (f.exists()) fos.write(f.readBytes())
+            }
+        }
+    }
+
+    /** Pulls the audio track out of a media file into .m4a without re-encoding. */
+    fun extractAudio(input: File, output: File) {
+        val extractor = MediaExtractor()
+        extractor.setDataSource(input.absolutePath)
+        var track = -1
+        var format: MediaFormat? = null
+        for (i in 0 until extractor.trackCount) {
+            val f = extractor.getTrackFormat(i)
+            val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith("audio/")) { track = i; format = f; break }
+        }
+        if (track < 0 || format == null) { extractor.release(); throw IllegalStateException("مفيش صوت في الملف") }
+        extractor.selectTrack(track)
+        val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        val outTrack = muxer.addTrack(format)
+        muxer.start()
+        val buf = java.nio.ByteBuffer.allocate(512 * 1024)
+        val info = MediaCodec.BufferInfo()
+        while (true) {
+            val size = extractor.readSampleData(buf, 0)
+            if (size < 0) break
+            info.offset = 0
+            info.size = size
+            info.presentationTimeUs = extractor.sampleTime
+            info.flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+            muxer.writeSampleData(outTrack, buf, info)
+            extractor.advance()
+        }
+        muxer.stop(); muxer.release(); extractor.release()
+    }
+
+    fun saveToPublic(c: Context, bytes: ByteArray, name: String, mime: String) {
+        val sub = Prefs.downloadPath(c).trimStart('/').ifBlank { ".AOMDOWN" }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + sub)
+            }
+            val uri = c.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            if (uri != null) {
+                c.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                return
+            }
+        }
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), sub)
+        dir.mkdirs()
+        File(dir, name).writeBytes(bytes)
+    }
+
+    // ---------- persistence ----------
+    private fun persist() {
+        val c = ctx ?: return
+        val arr = JSONArray()
+        tasks.forEach { t ->
+            arr.put(JSONObject().apply {
+                put("id", t.id); put("url", t.url); put("kind", t.kind.name); put("name", t.name)
+                put("quality", t.quality); put("status", t.status.name); put("done", t.done)
+                put("total", t.total); put("segDone", t.segDone); put("segTotal", t.segTotal)
+            })
+        }
+        c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE).edit().putString("tasks", arr.toString()).apply()
+    }
+
+    private fun load() {
+        val c = ctx ?: return
+        val raw = c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE).getString("tasks", null) ?: return
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val t = DlTask(
+                    o.optLong("id"), o.optString("url"),
+                    DlKind.valueOf(o.optString("kind", "DIRECT")), o.optString("name"),
+                    o.optString("quality", "auto")
+                )
+                t.done = o.optLong("done"); t.total = o.optLong("total")
+                t.segDone = o.optInt("segDone"); t.segTotal = o.optInt("segTotal")
+                t.status = if (o.optString("status") == "DONE") DlStatus.DONE else DlStatus.PAUSED
+                tasks.add(t)
+                if (t.id >= nextId) nextId = t.id + 1
+            }
+        }
+    }
+}

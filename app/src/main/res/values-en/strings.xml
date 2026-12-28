@@ -34,4 +34,20 @@
     <string name="reload">Reload</string>
     <string name="close">Close</string>
     <string name="downloads_started">Download started</string>
+    <string name="reader">Reader mode</string>
+    <string name="dark_sites">Force dark mode on sites</string>
+    <string name="block_images">Block images</string>
+    <string name="save_pdf">Save page as PDF</string>
+    <string name="pip">Picture in picture</string>
+    <string name="fullscreen">Fullscreen</string>
+    <string name="install_site">Install site as icon</string>
+    <string name="pick_quality">Pick quality</string>
+    <string name="stats">Statistics</string>
+    <string name="backup">Backup</string>
+    <string name="export_settings">Export settings</string>
+    <string name="import_settings">Import settings</string>
+    <string name="block_popups">Block popups</string>
+    <string name="block_redirects">Block redirects</string>
+    <string name="block_site_notifs">Block site notifications</string>
+    <string name="queue">Queued</string>
 </resources>

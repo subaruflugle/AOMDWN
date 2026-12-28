@@ -1,7 +1,8 @@
 package com.aomdwn.browser
 
+import android.app.Activity
 import android.content.Intent
-import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -11,6 +12,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -18,6 +20,9 @@ import androidx.core.os.LocaleListCompat
 
 class SettingsActivity : AppCompatActivity() {
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+    private val REQ_EXPORT = 101
+    private val REQ_IMPORT = 102
+    private var pendingExport: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,7 +30,7 @@ class SettingsActivity : AppCompatActivity() {
         scroll.setBackgroundColor(Pal.bg(this))
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(14), dp(10), dp(14), dp(24))
+        col.setPadding(dp(14), dp(10), dp(14), dp(28))
         scroll.addView(col)
 
         title(col, getString(R.string.settings))
@@ -45,17 +50,23 @@ class SettingsActivity : AppCompatActivity() {
         })
         col.addView(seek, LinearLayout.LayoutParams(-1, dp(38)))
 
-        switchRow(col, getString(R.string.adblock), Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
         row(col, getString(R.string.search_engine), engineName(Prefs.engine(this))).first.setOnClickListener {
             val items = arrayOf("Google", "Yahoo", "DuckDuckGo", "Bing")
             val keys = arrayOf("google", "yahoo", "duckduckgo", "bing")
             AlertDialog.Builder(this).setTitle(getString(R.string.search_engine))
                 .setItems(items) { _, i -> Prefs.setEngine(this, keys[i]); recreate() }.show()
         }
+        switchRow(col, getString(R.string.reader), Prefs.reader(this)) { Prefs.setReader(this, it) }
+        switchRow(col, getString(R.string.dark_sites), Prefs.darkSites(this)) { Prefs.setDarkSites(this, it) }
+        switchRow(col, getString(R.string.block_images), Prefs.blockImages(this)) { Prefs.setBlockImages(this, it) }
 
         title(col, getString(R.string.privacy))
+        switchRow(col, getString(R.string.adblock), Prefs.adblock(this)) { Prefs.setAdblock(this, it) }
         switchRow(col, getString(R.string.cookies), Prefs.cookies(this)) { Prefs.setCookies(this, it) }
         switchRow(col, getString(R.string.clear_on_exit), Prefs.clearOnExit(this)) { Prefs.setClearOnExit(this, it) }
+        switchRow(col, getString(R.string.block_popups), Prefs.blockPopups(this)) { Prefs.setBlockPopups(this, it) }
+        switchRow(col, getString(R.string.block_redirects), Prefs.blockRedirects(this)) { Prefs.setBlockRedirects(this, it) }
+        switchRow(col, getString(R.string.block_site_notifs), Prefs.blockSiteNotifs(this)) { Prefs.setBlockSiteNotifs(this, it) }
 
         title(col, getString(R.string.downloads))
         row(col, getString(R.string.download_path), Prefs.downloadPath(this)).first.setOnClickListener {
@@ -65,22 +76,64 @@ class SettingsActivity : AppCompatActivity() {
                 .setPositiveButton("OK") { _, _ -> Prefs.setDownloadPath(this, ed.text.toString()); recreate() }
                 .setNegativeButton(getString(R.string.close), null).show()
         }
+        row(col, getString(R.string.downloads), "").first.setOnClickListener {
+            startActivity(Intent(this, DownloadsActivity::class.java))
+        }
 
         title(col, getString(R.string.general))
         row(col, getString(R.string.language), currentLang()).first.setOnClickListener {
             val names = arrayOf("العربية", "English")
             AlertDialog.Builder(this).setTitle(getString(R.string.language))
                 .setItems(names) { _, i ->
-                    val tag = if (i == 0) "ar" else "en"
-                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tag))
+                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(if (i == 0) "ar" else "en"))
                 }.show()
+        }
+        row(col, getString(R.string.stats), "").first.setOnClickListener {
+            startActivity(Intent(this, StatsActivity::class.java))
         }
         row(col, getString(R.string.history), "").first.setOnClickListener {
             startActivity(Intent(this, HistoryActivity::class.java))
         }
 
+        title(col, getString(R.string.backup))
+        row(col, getString(R.string.export_settings), "").first.setOnClickListener {
+            pendingExport = Backup.exportJson(this)
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "application/json"
+            i.putExtra(Intent.EXTRA_TITLE, "aomdwn-backup.json")
+            startActivityForResult(i, REQ_EXPORT)
+        }
+        row(col, getString(R.string.import_settings), "").first.setOnClickListener {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+            i.addCategory(Intent.CATEGORY_OPENABLE)
+            i.type = "*/*"
+            startActivityForResult(i, REQ_IMPORT)
+        }
+
         setContentView(scroll)
     }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != Activity.RESULT_OK) return
+        val uri: Uri = data?.data ?: return
+        try {
+            if (requestCode == REQ_EXPORT) {
+                contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray()) }
+                toast("تم التصدير")
+            } else if (requestCode == REQ_IMPORT) {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+                val n = Backup.importJson(this, text)
+                toast("اتظبط $n إعداد")
+                recreate()
+            }
+        } catch (e: Exception) {
+            toast("حصلت مشكلة: " + e.message)
+        }
+    }
+
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     private fun engineName(k: String) = when (k) {
         "yahoo" -> "Yahoo"; "duckduckgo" -> "DuckDuckGo"; "bing" -> "Bing"; else -> "Google"

@@ -1,0 +1,122 @@
+package com.aomdwn.browser
+
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+class DownloadsActivity : AppCompatActivity() {
+    private lateinit var list: ListView
+    private val handler = Handler(Looper.getMainLooper())
+    private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            (list.adapter as? BaseAdapter)?.notifyDataSetChanged()
+            handler.postDelayed(this, 900)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Downloads.init(this)
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setBackgroundColor(Pal.bg(this))
+        col.setPadding(dp(10), dp(10), dp(10), 0)
+
+        val head = TextView(this)
+        head.text = getString(R.string.downloads)
+        head.setTextColor(Pal.text(this))
+        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
+        head.setPadding(dp(6), dp(6), dp(6), dp(4))
+        col.addView(head)
+
+        val path = TextView(this)
+        path.text = "مسار التنزيل: " + Prefs.downloadPath(this)
+        path.setTextColor(Pal.muted(this))
+        path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        path.setPadding(dp(6), 0, dp(6), dp(10))
+        path.setOnClickListener {
+            runCatching { startActivity(Intent(DownloadManagerHelper.actionViewDownloads())) }
+        }
+        col.addView(path)
+
+        list = ListView(this)
+        col.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        setContentView(col)
+
+        list.adapter = object : BaseAdapter() {
+            override fun getCount() = Downloads.all().size
+            override fun getItem(p: Int) = Downloads.all()[p]
+            override fun getItemId(p: Int) = Downloads.all()[p].id
+            override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
+                val t = Downloads.all()[p]
+                val row = LinearLayout(this@DownloadsActivity)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.setPadding(dp(8), dp(12), dp(8), dp(12))
+
+                val col1 = LinearLayout(this@DownloadsActivity)
+                col1.orientation = LinearLayout.VERTICAL
+                val name = TextView(this@DownloadsActivity)
+                name.text = t.name
+                name.setTextColor(Pal.text(this@DownloadsActivity))
+                name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                name.maxLines = 1
+                val sub = TextView(this@DownloadsActivity)
+                val pct = if (t.total > 0) (t.done * 100 / t.total) else 0
+                sub.text = when (t.status) {
+                    DlStatus.DONE -> "خلص · " + Stats.human(t.total)
+                    DlStatus.FAILED -> "فشل · " + (t.error ?: "")
+                    DlStatus.PAUSED -> "متوقف · " + pct + "%"
+                    DlStatus.QUEUED -> "في الطابور"
+                    DlStatus.RUNNING -> pct.toString() + "% · " + Stats.human(t.done) + " · " + Stats.human(t.speed) + "/s"
+                }
+                sub.setTextColor(Pal.muted(this@DownloadsActivity))
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                col1.addView(name); col1.addView(sub)
+                row.addView(col1, LinearLayout.LayoutParams(0, -2, 1f))
+
+                val act = TextView(this@DownloadsActivity)
+                act.text = when (t.status) {
+                    DlStatus.RUNNING -> "إيقاف"
+                    DlStatus.DONE -> "فتح"
+                    else -> "استكمال"
+                }
+                act.setTextColor(Pal.accent(this@DownloadsActivity))
+                act.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                act.setPadding(dp(10), dp(6), dp(10), dp(6))
+                act.setOnClickListener {
+                    when (t.status) {
+                        DlStatus.RUNNING -> Downloads.pause(t.id)
+                        DlStatus.DONE -> runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DownloadManagerHelper.actionViewDownloads())))
+                        }
+                        else -> Downloads.resume(t.id)
+                    }
+                }
+                row.addView(act)
+                return row
+            }
+        }
+        handler.post(ticker)
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        super.onDestroy()
+    }
+}
+
+object DownloadManagerHelper {
+    fun actionViewDownloads(): String = android.app.DownloadManager.ACTION_VIEW_DOWNLOADS
+}

@@ -40,10 +40,10 @@ jobs:
       - name: Collect APK and hash
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/AOMDWN-1.0.0.apk
+          cp app/build/outputs/apk/release/app-release.apk out/AOMDWN-1.1.0.apk
           cd out
-          sha256sum AOMDWN-1.0.0.apk > AOMDWN-1.0.0.apk.sha256
-          cat AOMDWN-1.0.0.apk.sha256
+          sha256sum AOMDWN-1.1.0.apk > AOMDWN-1.1.0.apk.sha256
+          cat AOMDWN-1.1.0.apk.sha256
           ls -l
 
       - name: Upload APK artifact
@@ -55,10 +55,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.0
-          name: AOMDWN v1.0.0
+          tag_name: v1.1.0
+          name: AOMDWN v1.1.0
           body: |
-            المرحلة الأولى: متصفح WebView بتبويبات، مانع إعلانات شغال، زر عائم للميديا، تنزيل في /.AOMDOWN، إعدادات، سجل، تصفح خفي.
+            المرحلة التانية: اختيار الجودة وHLS والصوت فقط، طابور تنزيلات بالاستكمال، وضع القراءة، الوضع الغامق للمواقع، حجب الصور، منع النوافذ المنبثقة وإعادة التوجيه وإشعارات المواقع، الإحصائيات، PDF، صورة في صورة، ملء الشاشة، تثبيت الموقع، والنسخة الاحتياطية.
           files: |
-            out/AOMDWN-1.0.0.apk
-            out/AOMDWN-1.0.0.apk.sha256
+            out/AOMDWN-1.1.0.apk
+            out/AOMDWN-1.1.0.apk.sha256

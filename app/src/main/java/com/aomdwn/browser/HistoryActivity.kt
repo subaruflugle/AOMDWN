@@ -88,12 +88,12 @@ class HistoryActivity : AppCompatActivity() {
                 row.setPadding(dp(10), dp(10), dp(10), dp(10))
                 val t = TextView(this@HistoryActivity)
                 t.text = items[p].second.ifBlank { items[p].third }
-                t.setTextColor(Pal.text(this@HistoryActivity))
+                t.setTextColor(Pal.text(this))
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 t.maxLines = 1
                 val u = TextView(this@HistoryActivity)
                 u.text = items[p].third
-                u.setTextColor(Pal.muted(this@HistoryActivity))
+                u.setTextColor(Pal.muted(this))
                 u.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 u.maxLines = 1
                 row.addView(t); row.addView(u)

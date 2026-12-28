@@ -7,8 +7,6 @@ object Prefs {
     private const val FILE = "aomdwn_prefs"
     private fun sp(c: Context): SharedPreferences = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    val Context.p: SharedPreferences get() = sp(this)
-
     fun adblock(c: Context) = sp(c).getBoolean("adblock", true)
     fun setAdblock(c: Context, v: Boolean) = sp(c).edit().putBoolean("adblock", v).apply()
 
@@ -26,6 +24,24 @@ object Prefs {
 
     fun clearOnExit(c: Context) = sp(c).getBoolean("clear_exit", false)
     fun setClearOnExit(c: Context, v: Boolean) = sp(c).edit().putBoolean("clear_exit", v).apply()
+
+    fun reader(c: Context) = sp(c).getBoolean("reader", false)
+    fun setReader(c: Context, v: Boolean) = sp(c).edit().putBoolean("reader", v).apply()
+
+    fun darkSites(c: Context) = sp(c).getBoolean("dark_sites", false)
+    fun setDarkSites(c: Context, v: Boolean) = sp(c).edit().putBoolean("dark_sites", v).apply()
+
+    fun blockImages(c: Context) = sp(c).getBoolean("block_images", false)
+    fun setBlockImages(c: Context, v: Boolean) = sp(c).edit().putBoolean("block_images", v).apply()
+
+    fun blockPopups(c: Context) = sp(c).getBoolean("block_popups", true)
+    fun setBlockPopups(c: Context, v: Boolean) = sp(c).edit().putBoolean("block_popups", v).apply()
+
+    fun blockRedirects(c: Context) = sp(c).getBoolean("block_redirects", true)
+    fun setBlockRedirects(c: Context, v: Boolean) = sp(c).edit().putBoolean("block_redirects", v).apply()
+
+    fun blockSiteNotifs(c: Context) = sp(c).getBoolean("block_site_notifs", true)
+    fun setBlockSiteNotifs(c: Context, v: Boolean) = sp(c).edit().putBoolean("block_site_notifs", v).apply()
 
     fun searchUrl(c: Context, q: String): String = when (engine(c)) {
         "yahoo" -> "https://search.yahoo.com/search?p=" + android.net.Uri.encode(q)
