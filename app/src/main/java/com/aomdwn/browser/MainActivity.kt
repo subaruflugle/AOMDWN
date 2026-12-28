@@ -616,6 +616,13 @@ class MainActivity : BaseActivity() {
             q.contains(".") && !q.contains(" ") -> "https://$q"
             else -> Prefs.searchUrl(this, q)
         })
+        if (looksLikeFile(url)) {
+            startFileDownload(url, null, null)
+            address.setText(url)
+            address.clearFocus()
+            refreshChrome()
+            return
+        }
         tab().web.loadUrl(url)
         address.setText(url)
         address.clearFocus()

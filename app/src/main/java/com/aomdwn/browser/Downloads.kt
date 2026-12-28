@@ -130,7 +130,7 @@ object Downloads {
         val sub = Prefs.downloadPath(c)
         val req = DownloadManager.Request(Uri.parse(t.url))
             .setTitle(t.name)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/${t.name}")
         runCatching {
             req.addRequestHeader("User-Agent",
@@ -161,8 +161,6 @@ object Downloads {
                     when (st) {
                         DownloadManager.STATUS_SUCCESSFUL -> { cur.status = DlStatus.DONE; cur.done = cur.total; persist(); return@Thread }
                         DownloadManager.STATUS_FAILED -> { cur.status = DlStatus.FAILED; persist(); return@Thread }
-                        // Still running, paused or pending: the loop looks again on its next turn.
-                        else -> Unit
                     }
                 }
             }
