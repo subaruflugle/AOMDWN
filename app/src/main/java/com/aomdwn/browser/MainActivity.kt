@@ -429,6 +429,15 @@ class MainActivity : BaseActivity() {
         s.setSupportMultipleWindows(false)
         s.javaScriptCanOpenWindowsAutomatically = false
         web.setBackgroundColor(Pal.bg(this))
+        Downloads.defaultUa = s.userAgentString
+        web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            if (url.startsWith("http")) {
+                maybeAskNotif()
+                val name = fileNameFor(url, contentDisposition, mimeType)
+                Downloads.add(url, DlKind.DIRECT, name, "auto", tab.url)
+                toast(getString(R.string.downloads_started) + " · " + name)
+            }
+        }
         web.addJavascriptInterface(Bridge(), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -460,6 +469,7 @@ class MainActivity : BaseActivity() {
                     view.evaluateJavascript(DarkMode.JS, null)
                 }
                 view.evaluateJavascript(MediaSniffer.JS, null)
+                sniffDirectFile(url)
                 refreshChrome()
             }
 
@@ -816,6 +826,53 @@ class MainActivity : BaseActivity() {
         }.start()
     }
 
+    private val fileExt = Regex("\\.(apk|zip|pdf|mp4|mkv|webm|m3u8|mp3|m4a|aac|ogg|opus|jpg|jpeg|png|gif|webp|svg|epub|rar|7z|doc|docx|xls|xlsx|ppt|pptx|txt|csv|json|iso|exe|dmg|torrent)(\\?|$)", RegexOption.IGNORE_CASE)
+
+    private fun looksLikeFile(url: String): Boolean = fileExt.containsMatchIn(url.substringBefore('#'))
+
+    private fun kindOfFile(url: String): String {
+        val u = url.lowercase()
+        return when {
+            Regex("\\.(mp3|m4a|aac|ogg|opus)(\\?|$)").containsMatchIn(u) -> "audio"
+            Regex("\\.(mp4|mkv|webm|m3u8)(\\?|$)").containsMatchIn(u) -> "video"
+            Regex("\\.(jpg|jpeg|png|gif|webp|svg)(\\?|$)").containsMatchIn(u) -> "image"
+            else -> "file"
+        }
+    }
+
+    /** A page that is itself a file (…/app.apk, …/clip.mp4): show the media button for it. */
+    private fun sniffDirectFile(url: String) {
+        if (url.startsWith("file://") || url.contains("start.html")) return
+        if (!looksLikeFile(url)) return
+        if (media.any { it.url == url }) return
+        val name = Uri.parse(url).lastPathSegment?.substringBefore("?") ?: url
+        media = listOf(MediaItem(kindOfFile(url), url, name, 0))
+        fabWanted = true
+        fab.animate().alpha(1f).setDuration(160).start()
+        syncFab()
+    }
+
+    /** File name from Content-Disposition, else from the URL; keeps the extension. */
+    private fun fileNameFor(url: String, contentDisposition: String?, mime: String?): String {
+        var name = ""
+        if (!contentDisposition.isNullOrBlank()) {
+            val star = Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(contentDisposition)
+            val plain = Regex("filename\\s*=\\s*\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(contentDisposition)
+            name = (star?.groupValues?.getOrNull(1) ?: plain?.groupValues?.getOrNull(1) ?: "").trim()
+            runCatching { name = java.net.URLDecoder.decode(name, "UTF-8") }
+        }
+        if (name.isEmpty()) {
+            name = Uri.parse(url).lastPathSegment?.substringBefore("?") ?: "download"
+        }
+        name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        if (name.isEmpty()) name = "download"
+        if (!name.contains(".")) {
+            val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime ?: "")
+            if (!ext.isNullOrEmpty()) name = name + "." + ext
+        }
+        return name.take(80)
+    }
+
     private fun nameFor(item: MediaItem, kind: DlKind): String {
         val base = Uri.parse(item.url).lastPathSegment?.substringBefore("?") ?: "media"
         val clean = base.replace(Regex("[^A-Za-z0-9._-]"), "_").take(40)
@@ -828,7 +885,7 @@ class MainActivity : BaseActivity() {
 
     private fun downloadDirect(item: MediaItem) {
         maybeAskNotif()
-        Downloads.add(item.url, DlKind.DIRECT, nameFor(item, DlKind.DIRECT), "auto")
+        Downloads.add(item.url, DlKind.DIRECT, fileNameFor(item.url, null, null), "auto", tab().web.url)
         toast(getString(R.string.downloads_started))
     }
 

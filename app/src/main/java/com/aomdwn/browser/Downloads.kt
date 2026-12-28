@@ -35,7 +35,8 @@ data class DlTask(
     var speed: Long = 0,
     var segDone: Int = 0,
     var segTotal: Int = 0,
-    var error: String? = null
+    var error: String? = null,
+    val referer: String? = null
 )
 
 /**
@@ -50,16 +51,34 @@ object Downloads {
     private val dmIds = HashMap<Long, Long>()
     private val running = HashSet<Long>()
     @Volatile private var ctx: Context? = null
+    /** User agent of the current page, so a direct download looks like the browser. */
+    @Volatile var defaultUa: String? = null
 
     fun init(c: Context) {
         ctx = c.applicationContext
         if (tasks.isEmpty()) load()
     }
 
+    /** Keeps our DownloadManager ids so the completion receiver can tell ours from other apps'. */
+    private fun rememberDmId(c: Context, id: Long) {
+        runCatching {
+            val sp = c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE)
+            val set = (sp.getStringSet("dmids", emptySet()) ?: emptySet()).toMutableSet()
+            set.add(id.toString())
+            val trimmed = if (set.size > 60) set.toList().takeLast(60).toSet() else set
+            sp.edit().putStringSet("dmids", trimmed).apply()
+        }
+    }
+
+    fun isOurs(c: Context, id: Long): Boolean = runCatching {
+        (c.getSharedPreferences("aomdwn_dl", Context.MODE_PRIVATE).getStringSet("dmids", emptySet()) ?: emptySet())
+            .contains(id.toString())
+    }.getOrDefault(false)
+
     fun all(): List<DlTask> = tasks.sortedByDescending { it.id }
 
-    fun add(url: String, kind: DlKind, name: String, quality: String): DlTask {
-        val t = DlTask(nextId++, url, kind, name, quality)
+    fun add(url: String, kind: DlKind, name: String, quality: String, referer: String? = null): DlTask {
+        val t = DlTask(nextId++, url, kind, name, quality, DlStatus.QUEUED, 0, 0, 0, 0, 0, null, referer)
         tasks.add(0, t)
         persist()
         start(t)
@@ -113,9 +132,18 @@ object Downloads {
             .setTitle(t.name)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "$sub/${t.name}")
+        runCatching {
+            req.addRequestHeader("User-Agent",
+                defaultUa ?: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36")
+            val cookie = android.webkit.CookieManager.getInstance().getCookie(t.url)
+            if (!cookie.isNullOrEmpty()) req.addRequestHeader("Cookie", cookie)
+            val ref = t.referer
+            if (!ref.isNullOrEmpty()) req.addRequestHeader("Referer", ref)
+        }
         val dm = c.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         val dmid = dm.enqueue(req)
         dmIds[t.id] = dmid
+        rememberDmId(c, dmid)
         DownloadNotifier.started(c, t.name)
         Thread {
             while (true) {
