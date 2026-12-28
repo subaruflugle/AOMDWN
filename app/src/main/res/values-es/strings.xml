@@ -131,4 +131,7 @@
     <string name="site_wikipedia">Wikipedia</string>
     <string name="site_x">X</string>
     <string name="stats_saved_line">%1$s anuncios bloqueados · unos %2$s ahorrados</string>
+    <string name="site_name_label">Nombre del sitio</string>
+    <string name="file_missing">Archivo no encontrado en la carpeta</string>
+    <string name="no_app_for_file">Ninguna app abre este tipo de archivo</string>
 </resources>

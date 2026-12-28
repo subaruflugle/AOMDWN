@@ -80,6 +80,8 @@ class MainActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appliedLang = Prefs.lang(this)
+        migrateShortcuts()
+        prefetchIcons()
         db = HistoryDb(this)
         Downloads.init(this)
         AdBlocker.load(this)
@@ -567,7 +569,9 @@ class MainActivity : BaseActivity() {
         bottomBadge.text = tabs.size.toString()
         incognitoBar.visibility = if (t.incognito) View.VISIBLE else View.GONE
         val home = isHome(t)
-        barHome.visibility = if (home) View.VISIBLE else View.GONE
+        // The start page carries its own header (brand, shield, theme), so the native home bar
+        // stays hidden and the page matches the design exactly.
+        barHome.visibility = View.GONE
         barBrowse.visibility = if (home) View.GONE else View.VISIBLE
         val u = t.web.url ?: ""
         if (!home) address.setText(if (u == "about:blank") "" else u)
@@ -1018,6 +1022,26 @@ class MainActivity : BaseActivity() {
         fun openSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
+
+        @JavascriptInterface
+        fun openStats() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, StatsActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun toggleTheme() {
+            runOnUiThread {
+                val next = if (Pal.night(this@MainActivity)) "light" else "dark"
+                Prefs.setTheme(this@MainActivity, next)
+                AomdwnApp.applyTheme(next)
+                recreate()
+            }
+        }
+
+        @JavascriptInterface
+        fun refresh() {
+            runOnUiThread { renderHome() }
+        }
     }
 
     private fun startData(): String {
@@ -1047,8 +1071,52 @@ class MainActivity : BaseActivity() {
             recent.put(row)
         }
         o.put("recent", recent)
-        o.put("shortcuts", JSONArray(shortcutsJson()))
+        val scArr = JSONArray()
+        runCatching {
+            val src = JSONArray(shortcutsJson())
+            for (i in 0 until src.length()) {
+                val it = src.getJSONObject(i)
+                val url = it.optString("url")
+                val host = Favicons.hostOf(url)
+                it.put("host", host)
+                it.put("icon", Favicons.dataUri(this, host) ?: "")
+                scArr.put(it)
+            }
+        }
+        o.put("shortcuts", scArr)
+        o.put("theme", if (Pal.night(this)) "dark" else "light")
         return o.toString()
+    }
+
+    /** The default shortcut list changed once (social sites, no GitHub/Wikipedia/Ko-fi). */
+    private fun migrateShortcuts() {
+        val sp = getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE)
+        if (sp.getInt("shortcuts_ver", 1) >= SHORTCUTS_VERSION) return
+        sp.edit().putString("shortcuts", DEFAULT_SHORTCUTS).putInt("shortcuts_ver", SHORTCUTS_VERSION).apply()
+    }
+
+    /** Downloads missing shortcut icons once, then redraws the home page. */
+    private fun prefetchIcons() {
+        Thread {
+            var changed = false
+            runCatching {
+                val arr = JSONArray(shortcutsJson())
+                for (i in 0 until arr.length()) {
+                    val host = Favicons.hostOf(arr.getJSONObject(i).optString("url"))
+                    if (host.isNotEmpty() && Favicons.dataUri(this, host) == null) {
+                        if (Favicons.fetch(this, host)) changed = true
+                    }
+                }
+            }
+            if (changed) runOnUiThread { renderHome() }
+        }.start()
+    }
+
+    /** Re-renders the start page in place (used after icons arrive or a shortcut is added). */
+    private fun renderHome() {
+        val t = tabs.getOrNull(current) ?: return
+        if (!isHome(t)) return
+        t.web.evaluateJavascript("(function(){try{render(JSON.parse(AOMDWN.data()))}catch(e){}})()", null)
     }
 
     private fun shortcutsJson(): String =
@@ -1058,26 +1126,74 @@ class MainActivity : BaseActivity() {
     private fun showAddShortcut() {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(16), dp(8), dp(16), dp(8))
+        box.setPadding(dp(18), dp(6), dp(18), dp(4))
+
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = android.view.Gravity.CENTER_VERTICAL
+
+        val preview = ImageView(this)
+        preview.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+        preview.scaleType = ImageView.ScaleType.FIT_CENTER
+        row.addView(preview)
+
         val nameIn = EditText(this)
-        nameIn.hint = getString(R.string.name_label)
+        nameIn.hint = getString(R.string.site_name_label)
+        row.addView(nameIn, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(row)
+
         val urlIn = EditText(this)
         urlIn.hint = "https://example.com"
         urlIn.inputType = InputType.TYPE_TEXT_VARIATION_URI
-        box.addView(nameIn)
+        urlIn.textDirection = View.TEXT_DIRECTION_LTR
         box.addView(urlIn)
+
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var pending: Runnable? = null
+        val loadPreview = Runnable {
+            val raw = urlIn.text.toString().trim()
+            if (raw.isEmpty()) { preview.setImageDrawable(null); return@Runnable }
+            val host = Favicons.hostOf(if (raw.startsWith("http")) raw else "https://$raw")
+            if (host.isEmpty()) { preview.setImageDrawable(null); return@Runnable }
+            val cached = Favicons.bitmap(this, host)
+            if (cached != null) { preview.setImageBitmap(cached); return@Runnable }
+            preview.setImageDrawable(null)
+            Thread {
+                if (Favicons.fetch(this, host)) {
+                    val b = Favicons.bitmap(this, host)
+                    if (b != null) runOnUiThread { preview.setImageBitmap(b) }
+                }
+            }.start()
+        }
+        urlIn.addTextChangedListener(object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                pending?.let { handler.removeCallbacks(it) }
+                pending = loadPreview
+                handler.postDelayed(loadPreview, 650)
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        })
+
         AlertDialog.Builder(this).setTitle(getString(R.string.new_shortcut)).setView(box)
             .setPositiveButton(getString(R.string.add)) { _, _ ->
-                val url = urlIn.text.toString().trim()
-                if (url.isNotEmpty()) {
-                    val label = nameIn.text.toString().trim().ifEmpty { hostOf(url).take(2).uppercase() }
+                val raw = urlIn.text.toString().trim()
+                if (raw.isNotEmpty()) {
+                    val url = if (raw.startsWith("http")) raw else "https://$raw"
+                    val name = nameIn.text.toString().trim().ifEmpty { Favicons.hostOf(url) }
+                    val label = Favicons.hostOf(url).take(2).uppercase()
                     runCatching {
                         val arr = JSONArray(shortcutsJson())
-                        arr.put(JSONObject().put("label", label).put("name", label).put("url", url))
+                        arr.put(JSONObject().put("label", label).put("name", name).put("url", url))
                         getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
                             .putString("shortcuts", arr.toString()).apply()
-                        tab().web.loadUrl(START)
                     }
+                    val host = Favicons.hostOf(url)
+                    Thread {
+                        Favicons.fetch(this, host)
+                        runOnUiThread { renderHome() }
+                    }.start()
+                    renderHome()
                 }
             }
             .setNegativeButton(getString(R.string.close), null)
@@ -1101,12 +1217,13 @@ class MainActivity : BaseActivity() {
         const val START = "file:///android_asset/start.html"
         const val DEFAULT_SHORTCUTS = """[
           {"label":"YT","name":"يوتيوب","url":"https://m.youtube.com"},
-          {"label":"GH","name":"جيت هب","url":"https://github.com"},
-          {"label":"KN","name":"كون","url":"https://kone.app"},
-          {"label":"TG","name":"تليجرام","url":"https://web.telegram.org"},
           {"label":"FB","name":"فيسبوك","url":"https://m.facebook.com"},
-          {"label":"W","name":"ويكيبيديا","url":"https://ar.m.wikipedia.org"},
-          {"label":"X","name":"إكس","url":"https://x.com"}
+          {"label":"IG","name":"إنستجرام","url":"https://www.instagram.com"},
+          {"label":"X","name":"إكس","url":"https://x.com"},
+          {"label":"TG","name":"تليجرام","url":"https://web.telegram.org"},
+          {"label":"TT","name":"تيك توك","url":"https://www.tiktok.com"},
+          {"label":"WA","name":"واتساب","url":"https://web.whatsapp.com"}
         ]"""
+        const val SHORTCUTS_VERSION = 2
     }
 }

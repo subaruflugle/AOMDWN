@@ -2,6 +2,9 @@ package com.aomdwn.browser
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
+import androidx.core.content.FileProvider
+import java.io.File
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -47,7 +50,8 @@ class DownloadsActivity : BaseActivity() {
         path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         path.setPadding(dp(6), 0, dp(6), dp(10))
         path.setOnClickListener {
-            runCatching { startActivity(Intent(DownloadManagerHelper.actionViewDownloads())) }
+            runCatching { startActivity(Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS)) }
+                .onFailure { toast(getString(R.string.no_app_for_file)) }
         }
         col.addView(path)
 
@@ -98,9 +102,7 @@ class DownloadsActivity : BaseActivity() {
                 act.setOnClickListener {
                     when (t.status) {
                         DlStatus.RUNNING -> Downloads.pause(t.id)
-                        DlStatus.DONE -> runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DownloadManagerHelper.actionViewDownloads())))
-                        }
+                        DlStatus.DONE -> openDownloadedFile(t)
                         else -> Downloads.resume(t.id)
                     }
                 }
@@ -109,6 +111,37 @@ class DownloadsActivity : BaseActivity() {
             }
         }
         handler.post(ticker)
+    }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
+
+    /** Opens the finished file itself through FileProvider (a file:// Uri is blocked since Android 7). */
+    private fun openDownloadedFile(t: DlTask) {
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), Prefs.downloadPath(this))
+        var f = File(dir, t.name)
+        if (!f.exists()) {
+            val hasExt = t.name.contains('.')
+            val base = if (hasExt) t.name.substringBeforeLast('.') else t.name
+            val ext = if (hasExt) "." + t.name.substringAfterLast('.') else ""
+            var i = 1
+            while (i < 60 && !f.exists()) {
+                val cand = File(dir, "$base ($i)$ext")
+                if (cand.exists()) f = cand
+                i++
+            }
+        }
+        if (!f.exists()) { toast(getString(R.string.file_missing)); return }
+        val ext = f.extension.lowercase()
+        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+            ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(if (ext == "apk") "apk" else ext)
+            ?: "*/*"
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", f)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(i)
+        }.onFailure { toast(getString(R.string.no_app_for_file)) }
     }
 
     override fun onDestroy() {

@@ -131,4 +131,7 @@
     <string name="site_wikipedia">Vikipedi</string>
     <string name="site_x">X</string>
     <string name="stats_saved_line">%1$s reklam engellendi · yaklaşık %2$s tasarruf</string>
+    <string name="site_name_label">Site adı</string>
+    <string name="file_missing">Dosya klasörde bulunamadı</string>
+    <string name="no_app_for_file">Bu dosya türünü açan uygulama yok</string>
 </resources>

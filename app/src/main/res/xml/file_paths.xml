@@ -2,4 +2,6 @@
 <paths>
     <external-path name="aomdown" path="AOMDWN/" />
     <external-files-path name="files" path="." />
+    <external-path name="dl" path="Download/" />
+    <external-path name="dl_root" path="." />
 </paths>

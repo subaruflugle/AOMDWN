@@ -131,4 +131,7 @@
     <string name="site_wikipedia">ويكيبيديا</string>
     <string name="site_x">إكس</string>
     <string name="stats_saved_line">%1$s إعلان اتمنع · حوالي %2$s موفّرة</string>
+    <string name="site_name_label">اسم الموقع</string>
+    <string name="file_missing">الملف مش موجود في المجلد</string>
+    <string name="no_app_for_file">مفيش تطبيق بيفتح النوع ده</string>
 </resources>

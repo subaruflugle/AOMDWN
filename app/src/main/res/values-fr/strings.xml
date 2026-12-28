@@ -131,4 +131,7 @@
     <string name="site_wikipedia">Wikipédia</string>
     <string name="site_x">X</string>
     <string name="stats_saved_line">%1$s pubs bloquées · environ %2$s économisés</string>
+    <string name="site_name_label">Nom du site</string>
+    <string name="file_missing">Fichier introuvable dans le dossier</string>
+    <string name="no_app_for_file">Aucune app pour ce type de fichier</string>
 </resources>

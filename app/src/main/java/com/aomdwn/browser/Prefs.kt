@@ -56,6 +56,9 @@ object Prefs {
     fun biometric(c: Context) = sp(c).getBoolean("biometric", false)
     fun setBiometric(c: Context, v: Boolean) = sp(c).edit().putBoolean("biometric", v).apply()
 
+    fun theme(c: Context) = sp(c).getString("theme", "system") ?: "system"
+    fun setTheme(c: Context, v: String) = sp(c).edit().putString("theme", v).apply()
+
     fun lang(c: Context) = sp(c).getString("lang", "ar") ?: "ar"
     fun setLang(c: Context, v: String) = sp(c).edit().putString("lang", v).apply()
 
