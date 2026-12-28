@@ -1097,8 +1097,9 @@ class MainActivity : BaseActivity() {
                             toast(getString(R.string.downloads_started))
                         }.show()
                 } else {
+                    val labels: Array<CharSequence> = variants.map { it.second as CharSequence }.toTypedArray()
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
+                        .setItems(labels) { _, i ->
                             Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
                         }

@@ -262,7 +262,7 @@ class SettingsActivity : BaseActivity() {
         v.setTextColor(Pal.muted(this))
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         if (mono) v.setTypeface(android.graphics.Typeface.MONOSPACE)
-        v.direction = View.LAYOUT_DIRECTION_LTR
+        v.layoutDirection = View.LAYOUT_DIRECTION_LTR
         return v
     }
 
