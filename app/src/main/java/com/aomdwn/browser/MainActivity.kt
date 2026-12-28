@@ -5,6 +5,7 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
@@ -62,6 +63,10 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         db = HistoryDb(this)
+        window.statusBarColor = Pal.bg(this)
+        window.navigationBarColor = Pal.bg(this)
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+            .isAppearanceLightStatusBars = !Pal.night(this)
         AdBlocker.load(this)
         CookieManager.getInstance().setAcceptCookie(Prefs.cookies(this))
         buildUi()
@@ -86,7 +91,7 @@ class MainActivity : AppCompatActivity() {
     // ---------------- UI ----------------
     private fun buildUi() {
         root = FrameLayout(this)
-        root.setBackgroundColor(Color.parseColor("#0A0C10"))
+        root.setBackgroundColor(Pal.bg(this))
 
         val column = LinearLayout(this)
         column.orientation = LinearLayout.VERTICAL
@@ -97,7 +102,7 @@ class MainActivity : AppCompatActivity() {
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(6), dp(6), dp(6), dp(4))
-        bar.setBackgroundColor(Color.parseColor("#0A0C10"))
+        bar.setBackgroundColor(Pal.bg(this))
 
         bar.addView(iconButton(R.drawable.ic_back) { goBack() })
         bar.addView(iconButton(R.drawable.ic_forward) { goForward() })
@@ -105,22 +110,22 @@ class MainActivity : AppCompatActivity() {
         val urlWrap = LinearLayout(this)
         urlWrap.orientation = LinearLayout.HORIZONTAL
         urlWrap.gravity = Gravity.CENTER_VERTICAL
-        urlWrap.setBackgroundColor(Color.parseColor("#161B22"))
+        urlWrap.setBackgroundColor(Pal.surface(this))
         val lp = LinearLayout.LayoutParams(0, dp(40), 1f)
         lp.setMargins(dp(6), 0, dp(6), 0)
         urlWrap.layoutParams = lp
 
         shield = TextView(this)
         shield.text = "0"
-        shield.setTextColor(Color.parseColor("#8FB8FF"))
+        shield.setTextColor(Pal.accent(this))
         shield.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         shield.setPadding(dp(10), 0, dp(4), 0)
         urlWrap.addView(shield)
 
         address = EditText(this)
         address.hint = getString(R.string.search_hint)
-        address.setTextColor(Color.parseColor("#EDF1F6"))
-        address.setHintTextColor(Color.parseColor("#6C7683"))
+        address.setTextColor(Pal.text(this))
+        address.setHintTextColor(Pal.muted(this))
         address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
         address.background = null
         address.isSingleLine = true
@@ -134,7 +139,7 @@ class MainActivity : AppCompatActivity() {
 
         tabBadge = TextView(this)
         tabBadge.text = "1"
-        tabBadge.setTextColor(Color.parseColor("#EDF1F6"))
+        tabBadge.setTextColor(Pal.text(this))
         tabBadge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         tabBadge.setPadding(dp(8), dp(4), dp(8), dp(4))
         tabBadge.setOnClickListener { showTabs() }
@@ -145,14 +150,22 @@ class MainActivity : AppCompatActivity() {
 
         incognitoBar = TextView(this)
         incognitoBar.text = getString(R.string.incognito_on)
-        incognitoBar.setTextColor(Color.parseColor("#CFC7FF"))
-        incognitoBar.setBackgroundColor(Color.parseColor("#1E1A30"))
+        val incBg = GradientDrawable()
+        incBg.setColor(Pal.surface(this))
+        incBg.setStroke(dp(1), Pal.text(this), dp(6).toFloat(), dp(4).toFloat())
+        incBg.cornerRadius = dp(8).toFloat()
+        incognitoBar.background = incBg
+        incognitoBar.setTextColor(Pal.text(this))
         incognitoBar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         incognitoBar.setPadding(dp(14), dp(6), dp(14), dp(6))
         incognitoBar.visibility = View.GONE
-        column.addView(incognitoBar)
+        val incLp = LinearLayout.LayoutParams(-1, -2)
+        incLp.setMargins(dp(10), dp(2), dp(10), dp(4))
+        column.addView(incognitoBar, incLp)
 
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        progress.progressTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
+        progress.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Pal.line(this))
         progress.max = 100
         progress.visibility = View.GONE
         column.addView(progress, LinearLayout.LayoutParams(-1, dp(2)))
@@ -178,7 +191,7 @@ class MainActivity : AppCompatActivity() {
         val b = ImageButton(this)
         b.setImageResource(res)
         b.background = null
-        b.setColorFilter(Color.parseColor("#C3CCD6"))
+        b.setColorFilter(Pal.text(this))
         b.setPadding(dp(8), dp(8), dp(8), dp(8))
         b.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
         b.setOnClickListener { onClick(it) }
@@ -201,7 +214,7 @@ class MainActivity : AppCompatActivity() {
         s.displayZoomControls = false
         s.textZoom = Prefs.font(this)
         s.userAgentString = s.userAgentString + " AOMDWN/1.0"
-        web.setBackgroundColor(Color.parseColor(if (incognito) "#12101C" else "#FFFFFF"))
+        web.setBackgroundColor(if (incognito) Pal.surface(this) else Pal.bg(this))
         web.addJavascriptInterface(Bridge(), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -261,7 +274,7 @@ class MainActivity : AppCompatActivity() {
     private fun showTabs() {
         val names = tabs.mapIndexed { i, t ->
             val title = if (t.title.isBlank()) (t.web.url ?: getString(R.string.new_tab)) else t.title
-            (if (t.incognito) "• " else "") + title
+            (if (t.incognito) "◌ " else "") + title
         }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.tabs) + " (" + tabs.size + ")")

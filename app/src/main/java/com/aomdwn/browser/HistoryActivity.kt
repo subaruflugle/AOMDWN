@@ -28,27 +28,27 @@ class HistoryActivity : AppCompatActivity() {
         db = HistoryDb(this)
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.setBackgroundColor(Color.parseColor("#0A0C10"))
+        col.setBackgroundColor(Pal.bg(this))
         col.setPadding(dp(10), dp(10), dp(10), 0)
 
         val head = TextView(this)
         head.text = getString(R.string.history)
-        head.setTextColor(Color.parseColor("#EDF1F6"))
+        head.setTextColor(Pal.text(this))
         head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
         head.setPadding(dp(6), dp(6), dp(6), dp(10))
         col.addView(head)
 
         val search = EditText(this)
         search.hint = getString(R.string.search_history)
-        search.setTextColor(Color.parseColor("#EDF1F6"))
-        search.setHintTextColor(Color.parseColor("#6C7683"))
-        search.setBackgroundColor(Color.parseColor("#161B22"))
+        search.setTextColor(Pal.text(this))
+        search.setHintTextColor(Pal.muted(this))
+        search.setBackgroundColor(Pal.surface(this))
         search.setPadding(dp(12), dp(10), dp(12), dp(10))
         col.addView(search)
 
         val clear = TextView(this)
         clear.text = getString(R.string.clear_history)
-        clear.setTextColor(Color.parseColor("#FF6B6B"))
+        clear.setTextColor(Pal.accent(this))
         clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         clear.setPadding(dp(8), dp(12), dp(8), dp(12))
         clear.setOnClickListener {
@@ -88,12 +88,12 @@ class HistoryActivity : AppCompatActivity() {
                 row.setPadding(dp(10), dp(10), dp(10), dp(10))
                 val t = TextView(this@HistoryActivity)
                 t.text = items[p].second.ifBlank { items[p].third }
-                t.setTextColor(Color.parseColor("#EDF1F6"))
+                t.setTextColor(Pal.text(this))
                 t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 t.maxLines = 1
                 val u = TextView(this@HistoryActivity)
                 u.text = items[p].third
-                u.setTextColor(Color.parseColor("#8B95A1"))
+                u.setTextColor(Pal.muted(this))
                 u.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 u.maxLines = 1
                 row.addView(t); row.addView(u)

@@ -8,7 +8,7 @@
     <string name="history">السجل</string>
     <string name="downloads">التنزيلات</string>
     <string name="incognito">تصفح خفي</string>
-    <string name="incognito_on">وضع خفي — مفيش تسجيل</string>
+    <string name="incognito_on">◌ تصفح خفي — مفيش تسجيل</string>
     <string name="media_found">عناصر قابلة للتنزيل</string>
     <string name="download_all">تنزيل الكل</string>
     <string name="download">تنزيل</string>

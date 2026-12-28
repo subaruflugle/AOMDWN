@@ -22,7 +22,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Color.parseColor("#0A0C10"))
+        scroll.setBackgroundColor(Pal.bg(this))
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(14), dp(10), dp(14), dp(24))
@@ -98,7 +98,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun title(parent: LinearLayout, text: String) {
         val t = TextView(this)
         t.text = text
-        t.setTextColor(Color.parseColor("#8B95A1"))
+        t.setTextColor(Pal.muted(this))
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         t.setPadding(dp(6), dp(16), dp(6), dp(6))
         parent.addView(t)
@@ -108,19 +108,19 @@ class SettingsActivity : AppCompatActivity() {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setBackgroundColor(Color.parseColor("#161B22"))
+        r.setBackgroundColor(Pal.surface(this))
         r.setPadding(dp(14), dp(14), dp(14), dp(14))
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.setMargins(0, dp(2), 0, dp(2))
         r.layoutParams = lp
         val l = TextView(this)
         l.text = label
-        l.setTextColor(Color.parseColor("#EDF1F6"))
+        l.setTextColor(Pal.text(this))
         l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
         val v = TextView(this)
         v.text = value
-        v.setTextColor(Color.parseColor("#8B95A1"))
+        v.setTextColor(Pal.muted(this))
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         r.addView(v)
         parent.addView(r)
@@ -131,14 +131,14 @@ class SettingsActivity : AppCompatActivity() {
         val r = LinearLayout(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setBackgroundColor(Color.parseColor("#161B22"))
+        r.setBackgroundColor(Pal.surface(this))
         r.setPadding(dp(14), dp(8), dp(14), dp(8))
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.setMargins(0, dp(2), 0, dp(2))
         r.layoutParams = lp
         val l = TextView(this)
         l.text = label
-        l.setTextColor(Color.parseColor("#EDF1F6"))
+        l.setTextColor(Pal.text(this))
         l.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
         r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
         val sw = Switch(this)
