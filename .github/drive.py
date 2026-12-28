@@ -28,7 +28,10 @@ sh("shell","am","start","-n","com.aomdwn.browser/.MainActivity"); time.sleep(6)
 n=nodes("00-launch"); tap_text(n,["Allow","Don’t allow","Don't allow"])
 time.sleep(2)
 shot("01-home-ar"); nodes("01-home-ar")
-tap(972,2270,3)                     # menu
+# the bottom bar: five buttons across y=2258. With the bar mirrored the menu is the leftmost one.
+tap(116, 2258, 3)
+if "الإعدادات" not in " ".join(x["t"] for x in nodes("02-menu-ar")):
+    tap(964, 2258, 3)
 shot("02-menu-ar"); m=nodes("02-menu-ar")
 print("MENU-AR",[(x["t"][:26]) for x in m if x["t"]][:14])
 tap_text(m,["الإعدادات","Settings"],w=3)
