@@ -191,14 +191,33 @@ object Downloads {
                     cur.done = bytes
                     if (total > 0) cur.total = total
                     when (st) {
-                        DownloadManager.STATUS_SUCCESSFUL -> { cur.status = DlStatus.DONE; cur.done = cur.total; persist(); return@Thread }
-                        DownloadManager.STATUS_FAILED -> { cur.status = DlStatus.FAILED; persist(); return@Thread }
+                        DownloadManager.STATUS_SUCCESSFUL -> {
+                            cur.status = DlStatus.DONE; cur.done = cur.total; persist()
+                            finishDm(c, dm, dmid, t.name, true)
+                            return@Thread
+                        }
+                        DownloadManager.STATUS_FAILED -> {
+                            cur.status = DlStatus.FAILED; persist()
+                            finishDm(c, dm, dmid, t.name, false)
+                            return@Thread
+                        }
                         else -> {}
                     }
                 }
             }
         }.start()
     }
+
+    /** One place that ends a DownloadManager job: drop its system notification and post ours. */
+    private fun finishDm(c: Context, dm: DownloadManager, dmid: Long, name: String, ok: Boolean) {
+        DownloadNotifier.clearProgress(c)
+        // remove() drops the DownloadManager record and its own notification; the file stays.
+        runCatching { dm.remove(dmid) }
+        if (ok) DownloadNotifier.done(c, name) else DownloadNotifier.failed(c, name)
+    }
+
+    /** True while this DownloadManager job is being tracked by a live poll thread. */
+    fun isTracked(dmid: Long): Boolean = dmIds.containsValue(dmid)
 
     // ---------- HLS / audio ----------
     private fun runHls(c: Context, t: DlTask) {

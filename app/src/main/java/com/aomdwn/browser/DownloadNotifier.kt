@@ -11,6 +11,8 @@ import android.os.Build
 /** Own notification for downloads: tapping it opens the downloads list / folder. */
 object DownloadNotifier {
     private const val CHANNEL = "aomdwn_downloads"
+    /** One id for progress and result, so the result line replaces the progress line. */
+    private const val NOTIF_ID = 1001
 
     private fun manager(c: Context): NotificationManager? =
         c.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -55,21 +57,21 @@ object DownloadNotifier {
 
     fun started(c: Context, name: String) {
         if (!Prefs.dlNotif(c) || !canPost(c)) return
-        runCatching { manager(c)?.notify(1001, build(c, c.getString(R.string.notif_downloading), name + c.getString(R.string.notif_tap_folder), true)) }
+        runCatching { manager(c)?.notify(NOTIF_ID, build(c, c.getString(R.string.notif_downloading), name + c.getString(R.string.notif_tap_folder), true)) }
     }
 
     /** Removes the sticky "downloading" line before the result notification shows. */
     fun clearProgress(c: Context) {
-        runCatching { manager(c)?.cancel(1001) }
+        runCatching { manager(c)?.cancel(NOTIF_ID) }
     }
 
     fun done(c: Context, name: String) {
         if (!Prefs.dlNotif(c) || !canPost(c)) return
-        runCatching { manager(c)?.notify(1002, build(c, c.getString(R.string.notif_done), name + c.getString(R.string.notif_tap_open), false)) }
+        runCatching { manager(c)?.notify(NOTIF_ID, build(c, c.getString(R.string.notif_done), name + c.getString(R.string.notif_tap_open), false)) }
     }
 
     fun failed(c: Context, name: String) {
         if (!Prefs.dlNotif(c) || !canPost(c)) return
-        runCatching { manager(c)?.notify(1003, build(c, c.getString(R.string.notif_failed), name + c.getString(R.string.notif_tap_open), false)) }
+        runCatching { manager(c)?.notify(NOTIF_ID, build(c, c.getString(R.string.notif_failed), name + c.getString(R.string.notif_tap_open), false)) }
     }
 }

@@ -84,6 +84,7 @@ class MainActivity : BaseActivity() {
         Downloads.init(this)
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
+        DownloadNotifier.clearProgress(this)
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)

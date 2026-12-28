@@ -32,7 +32,11 @@ class DownloadDoneReceiver : BroadcastReceiver() {
         }
         if (!ours) ours = Downloads.isOurs(context, id)
         if (!ours) return
+        // If the app is alive and tracking this job, its poll loop finishes it (and removes the
+        // system record). Only handle it here when nobody is tracking it.
+        if (Downloads.isTracked(id)) return
         DownloadNotifier.clearProgress(context)
+        runCatching { dm.remove(id) }
         if (ok) DownloadNotifier.done(context, name) else DownloadNotifier.failed(context, name)
     }
 }

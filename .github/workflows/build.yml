@@ -40,10 +40,10 @@ jobs:
       - name: Collect APK and hash
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/AOMDWN-1.3.7.apk
+          cp app/build/outputs/apk/release/app-release.apk out/AOMDWN-1.3.8.apk
           cd out
-          sha256sum AOMDWN-1.3.7.apk > AOMDWN-1.3.7.apk.sha256
-          cat AOMDWN-1.3.7.apk.sha256
+          sha256sum AOMDWN-1.3.8.apk > AOMDWN-1.3.8.apk.sha256
+          cat AOMDWN-1.3.8.apk.sha256
           ls -l
 
       - name: Upload APK artifact
@@ -55,11 +55,11 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.7
-          name: AOMDWN v1.3.7
+          tag_name: v1.3.8
+          name: AOMDWN v1.3.8
           body: |
             واجهة زي التصميم: صفحة بداية، شريط سفلي، شريط عنوان.
             المرحلة التانية: اختيار الجودة وHLS والصوت فقط، طابور تنزيلات بالاستكمال، وضع القراءة، الوضع الغامق للمواقع، حجب الصور، منع النوافذ المنبثقة وإعادة التوجيه وإشعارات المواقع، الإحصائيات، PDF، صورة في صورة، ملء الشاشة، تثبيت الموقع، والنسخة الاحتياطية.
           files: |
-            out/AOMDWN-1.3.7.apk
-            out/AOMDWN-1.3.7.apk.sha256
+            out/AOMDWN-1.3.8.apk
+            out/AOMDWN-1.3.8.apk.sha256
