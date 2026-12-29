@@ -182,5 +182,5 @@
     <string name="install_permission">Android doit autoriser AOMDWN à installer des applications pour terminer la mise à jour.</string>
     <string name="allow">Autoriser</string>
     <string name="update_failed">Le téléchargement a échoué. Réessayez.</string>
-    <string name="checking">Recherche d'une mise à jour…</string>
+    <string name="checking">Recherche d\'une mise à jour…</string>
 </resources>

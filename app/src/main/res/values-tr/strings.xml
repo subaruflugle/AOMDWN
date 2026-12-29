@@ -179,7 +179,7 @@
     <string name="later">Sonra</string>
     <string name="up_to_date">En son sürümdesin (%s)</string>
     <string name="downloading">İndiriliyor %1$d%%</string>
-    <string name="install_permission">Güncellemenin tamamlanması için Android'in AOMDWN'e uygulama kurma izni vermesi gerekiyor.</string>
+    <string name="install_permission">Güncellemenin tamamlanması için Android\'in AOMDWN\'e uygulama kurma izni vermesi gerekiyor.</string>
     <string name="allow">İzin ver</string>
     <string name="update_failed">İndirme başarısız. Tekrar dene.</string>
     <string name="checking">Güncelleme kontrol ediliyor…</string>
