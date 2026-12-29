@@ -35,18 +35,37 @@ object MediaSniffer {
     });
     each('audio', function(a, d){ add('audio', a.currentSrc || a.src, '', 0, d.baseURI); });
     each('a[href]', function(a, d){
-      var h = a.href.toLowerCase();
-      if (/\.(mp4|m3u8|mp3|m4a|webm|mkv|pdf|zip|apk|jpg|jpeg|png|gif|webp)(\?|$)/.test(h)) {
-        var kind = /\.(mp3|m4a)(\?|$)/.test(h) ? 'audio' : /\.(jpg|jpeg|png|gif|webp)(\?|$)/.test(h) ? 'image' : /\.(pdf|zip|apk)(\?|$)/.test(h) ? 'file' : 'video';
-        add(kind, a.getAttribute('href') || h, a.textContent ? a.textContent.trim().slice(0,60) : '', 0, d.baseURI);
+      var raw = a.href || '';
+      var h = raw.toLowerCase();
+      if (!/\.(mp4|m3u8|mp3|m4a|webm|mkv|pdf|zip|apk|jpg|jpeg|png|gif|webp)(\?|$)/.test(h)) return;
+      var kind = /\.(mp3|m4a)(\?|$)/.test(h) ? 'audio' : /\.(jpg|jpeg|png|gif|webp)(\?|$)/.test(h) ? 'image' : /\.(pdf|zip|apk)(\?|$)/.test(h) ? 'file' : 'video';
+      var label = a.textContent ? a.textContent.trim().slice(0,60) : '';
+      // A wiki "File:" link ends with the file's own name but it is a description page, not the
+      // file. For images take the real <img> next to it (no redirect, real Content-Length); for
+      // everything else ask Special:FilePath, which redirects to the file itself.
+      if (/\/wiki\/[^\/]*(File|Image|Datei|Fichier|ملف):/i.test(raw)) {
+        if (kind === 'image') {
+          var scope = a.closest('figure') || a.parentElement;
+          var im = scope ? scope.querySelector('img') : null;
+          var src = im ? (im.currentSrc || im.getAttribute('src')) : '';
+          if (src) { add('image', src, label, 0, d.baseURI); return; }
+        }
+        var parts = raw.split('/wiki/');
+        var name = parts.length > 1 ? parts[1] : '';
+        name = name.substring(name.indexOf(':') + 1);
+        if (name) add(kind, parts[0] + '/wiki/Special:FilePath/' + name, label, 0, d.baseURI);
+        return;
       }
+      add(kind, a.getAttribute('href') || raw, label, 0, d.baseURI);
     });
     var imgs = [];
     docs.forEach(function(d){ try { d.querySelectorAll('img').forEach(function(i){ imgs.push([i, d.baseURI]); }); } catch(e){} });
     var big = 0;
     imgs.forEach(function(pair){
       var im = pair[0];
-      if (im.naturalWidth >= 400 && big < 20) { add('image', im.currentSrc || im.getAttribute('src'), im.alt||'', 0, pair[1]); big++; }
+      var inFig = false;
+      try { inFig = !!(im.closest('figure') || im.closest('.thumb') || im.closest('.thumbinner')); } catch(e){}
+      if ((im.naturalWidth >= 400 || (inFig && im.naturalWidth >= 180)) && big < 20) { add('image', im.currentSrc || im.getAttribute('src'), im.alt||'', 0, pair[1]); big++; }
     });
     var seen = {}, uniq = [];
     out.forEach(function(o){ if(!seen[o.url]){ seen[o.url]=1; uniq.push(o); } });

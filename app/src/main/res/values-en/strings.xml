@@ -148,6 +148,8 @@
     <string name="deselect_all">Deselect all</string>
     <string name="filter_all">All</string>
     <string name="size_unknown">Size unknown</string>
+
+    <string name="not_a_file">This link is a web page, not a file</string>
     <string name="download_n">Download (%1$d)</string>
     <string name="downloading_pct">Downloading… %1$s</string>
     <string name="gen_video">Video %1$d</string>

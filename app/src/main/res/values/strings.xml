@@ -148,6 +148,8 @@
     <string name="deselect_all">إلغاء الكل</string>
     <string name="filter_all">الكل</string>
     <string name="size_unknown">حجم غير معلوم</string>
+
+    <string name="not_a_file">ده رابط صفحة مش ملف</string>
     <string name="download_n">تنزيل (%1$d)</string>
     <string name="downloading_pct">جارٍ التنزيل… %1$s</string>
     <string name="gen_video">فيديو %1$d</string>

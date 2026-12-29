@@ -197,14 +197,21 @@ object Downloads {
                 if (cur == null) { android.util.Log.i("AOMDL", "poll-gone task=${t.id}"); return@Thread }
                 if (cur.status != DlStatus.RUNNING) { android.util.Log.i("AOMDL", "poll-exit task=${t.id} status=${cur.status}"); return@Thread }
                 val q = DownloadManager.Query().setFilterById(dmid)
+                var mediaType = ""
                 val row = runCatching {
                     dm.query(q).use { cs ->
-                        if (!cs.moveToFirst()) null
-                        else Triple(
-                            cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
-                            cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
-                            cs.getInt(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                        )
+                        if (!cs.moveToFirst()) {
+                            null
+                        } else {
+                            mediaType = runCatching {
+                                cs.getString(cs.getColumnIndex(DownloadManager.COLUMN_MEDIA_TYPE)) ?: ""
+                            }.getOrDefault("")
+                            Triple(
+                                cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                                cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                                cs.getInt(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                            )
+                        }
                     }
                 }.getOrNull()
                 if (row == null) {
@@ -224,7 +231,17 @@ object Downloads {
                 val bytes = row.first
                 val total = row.second
                 val st = row.third
-                android.util.Log.i("AOMDL", "poll task=${t.id} dmid=$dmid st=$st bytes=$bytes total=$total")
+                android.util.Log.i("AOMDL", "poll task=${t.id} dmid=$dmid st=$st bytes=$bytes total=$total ct=$mediaType")
+                // A link that answers text/html is a web page wearing a file extension. Refuse it
+                // instead of saving an HTML document under a .jpg/.webm name.
+                if (mediaType.startsWith("text/html") && st != DownloadManager.STATUS_SUCCESSFUL) {
+                    cur.status = DlStatus.FAILED
+                    cur.error = c.getString(R.string.not_a_file)
+                    cur.speed = 0
+                    persist()
+                    finishDm(c, dm, dmid, t.name, false)
+                    return@Thread
+                }
                 cur.done = if (bytes > 0) bytes else cur.done
                 if (total > 0) cur.total = total
                 val now = System.currentTimeMillis()
