@@ -142,4 +142,27 @@
     <string name="close_all">Tümünü kapat</string>
     <string name="incognito_browse">Gizli sekme</string>
     <string name="no_tabs_here">Bu bölümde açık sekme yok</string>
+    <string name="no_downloadable">İndirilebilir dosya yok</string>
+    <string name="media_sheet_title">İndirilebilir öğeler (%1$d)</string>
+    <string name="select_all">Tümünü seç</string>
+    <string name="deselect_all">Seçimi kaldır</string>
+    <string name="filter_all">Tümü</string>
+    <string name="size_unknown">Boyut bilinmiyor</string>
+    <string name="download_n">İndir (%1$d)</string>
+    <string name="downloading_pct">İndiriliyor… %1$s</string>
+    <string name="gen_video">Video %1$d</string>
+    <string name="gen_image">Görsel %1$d</string>
+    <string name="gen_audio">Ses %1$d</string>
+    <string name="gen_file">Dosya %1$d</string>
+    <string name="filter_images">Görseller</string>
+    <string name="filter_files">Dosyalar</string>
+    <string name="download_started_n">%1$d dosya indiriliyor</string>
+    <string name="media_sheet_sub">%1$d öğe • %2$s</string>
+    <string name="best_available">En iyi mevcut</string>
+    <string name="group_images">Tüm görselleri indir</string>
+    <string name="group_images_sub">Sayfada %1$d görsel · %2$s</string>
+    <string name="group_files">Tüm dosyaları indir</string>
+    <string name="group_files_sub">Sayfada %1$d dosya · %2$s</string>
+    <string name="recent_downloads">Son indirmeler</string>
+    <string name="done_short">Tamam</string>
 </resources>

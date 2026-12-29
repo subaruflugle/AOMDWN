@@ -142,4 +142,27 @@
     <string name="close_all">Close all</string>
     <string name="incognito_browse">Incognito tab</string>
     <string name="no_tabs_here">No open tabs in this section</string>
+    <string name="no_downloadable">No downloadable files</string>
+    <string name="media_sheet_title">Downloadable items (%1$d)</string>
+    <string name="select_all">Select all</string>
+    <string name="deselect_all">Deselect all</string>
+    <string name="filter_all">All</string>
+    <string name="size_unknown">Size unknown</string>
+    <string name="download_n">Download (%1$d)</string>
+    <string name="downloading_pct">Downloading… %1$s</string>
+    <string name="gen_video">Video %1$d</string>
+    <string name="gen_image">Image %1$d</string>
+    <string name="gen_audio">Audio %1$d</string>
+    <string name="gen_file">File %1$d</string>
+    <string name="filter_images">Images</string>
+    <string name="filter_files">Files</string>
+    <string name="download_started_n">Started downloading %1$d files</string>
+    <string name="media_sheet_sub">%1$d items • %2$s</string>
+    <string name="best_available">Best available</string>
+    <string name="group_images">Download all images</string>
+    <string name="group_images_sub">%1$d images on this page · %2$s</string>
+    <string name="group_files">Download all files</string>
+    <string name="group_files_sub">%1$d files on this page · %2$s</string>
+    <string name="recent_downloads">Recent downloads</string>
+    <string name="done_short">Done</string>
 </resources>

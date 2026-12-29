@@ -142,4 +142,27 @@
     <string name="close_all">إغلاق الكل</string>
     <string name="incognito_browse">تصفح خفي</string>
     <string name="no_tabs_here">لا توجد تبويبات مفتوحة في هذا القسم</string>
+    <string name="no_downloadable">مفيش ملفات قابلة للتنزيل</string>
+    <string name="media_sheet_title">عناصر قابلة للتنزيل (%1$d)</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="deselect_all">إلغاء الكل</string>
+    <string name="filter_all">الكل</string>
+    <string name="size_unknown">حجم غير معلوم</string>
+    <string name="download_n">تنزيل (%1$d)</string>
+    <string name="downloading_pct">جارٍ التنزيل… %1$s</string>
+    <string name="gen_video">فيديو %1$d</string>
+    <string name="gen_image">صورة %1$d</string>
+    <string name="gen_audio">صوت %1$d</string>
+    <string name="gen_file">ملف %1$d</string>
+    <string name="filter_images">صور</string>
+    <string name="filter_files">ملفات</string>
+    <string name="download_started_n">بدأ تنزيل %1$d ملف</string>
+    <string name="media_sheet_sub">%1$d عناصر • %2$s</string>
+    <string name="best_available">أفضل متاحة</string>
+    <string name="group_images">نزّل كل الصور</string>
+    <string name="group_images_sub">%1$d صورة في الصفحة · %2$s</string>
+    <string name="group_files">نزّل كل الملفات</string>
+    <string name="group_files_sub">%1$d ملف في الصفحة · %2$s</string>
+    <string name="recent_downloads">آخر التحميلات</string>
+    <string name="done_short">خلص</string>
 </resources>

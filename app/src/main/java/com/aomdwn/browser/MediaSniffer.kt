@@ -10,7 +10,7 @@ object MediaSniffer {
 (function(){
   function abs(u){ try { return new URL(u, document.baseURI).href } catch(e){ return u } }
   var out = [];
-  function add(kind, url, label, size){ if(!url) return; out.push({kind:kind,url:abs(url),label:label||'',size:size||0}); }
+  function add(kind, url, label, size){ if(!url) return; if(url.indexOf('data:')===0) return; out.push({kind:kind,url:abs(url),label:label||'',size:size||0}); }
   document.querySelectorAll('video, source').forEach(function(v){
     if (v.tagName === 'VIDEO') {
       add('video', v.currentSrc || v.src, (v.title||document.title||'').slice(0,60), 0);

@@ -142,4 +142,27 @@
     <string name="close_all">Tout fermer</string>
     <string name="incognito_browse">Onglet privé</string>
     <string name="no_tabs_here">Aucun onglet ouvert ici</string>
+    <string name="no_downloadable">Aucun fichier téléchargeable</string>
+    <string name="media_sheet_title">Éléments téléchargeables (%1$d)</string>
+    <string name="select_all">Tout sélectionner</string>
+    <string name="deselect_all">Tout désélectionner</string>
+    <string name="filter_all">Tout</string>
+    <string name="size_unknown">Taille inconnue</string>
+    <string name="download_n">Télécharger (%1$d)</string>
+    <string name="downloading_pct">Téléchargement… %1$s</string>
+    <string name="gen_video">Vidéo %1$d</string>
+    <string name="gen_image">Image %1$d</string>
+    <string name="gen_audio">Audio %1$d</string>
+    <string name="gen_file">Fichier %1$d</string>
+    <string name="filter_images">Images</string>
+    <string name="filter_files">Fichiers</string>
+    <string name="download_started_n">Téléchargement de %1$d fichiers lancé</string>
+    <string name="media_sheet_sub">%1$d éléments • %2$s</string>
+    <string name="best_available">Meilleure disponible</string>
+    <string name="group_images">Télécharger toutes les images</string>
+    <string name="group_images_sub">%1$d images sur la page · %2$s</string>
+    <string name="group_files">Télécharger tous les fichiers</string>
+    <string name="group_files_sub">%1$d fichiers sur la page · %2$s</string>
+    <string name="recent_downloads">Téléchargements récents</string>
+    <string name="done_short">Terminé</string>
 </resources>
