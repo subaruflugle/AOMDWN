@@ -14,45 +14,52 @@ def tap(x,y,what):
 def xml():
     sh("shell","uiautomator","dump","/sdcard/ui.xml", t=60)
     return sh("shell","cat","/sdcard/ui.xml", t=60).stdout
-def switches(tag):
-    x = xml()
-    out=[]
+def sw(tag):
+    x = xml(); out=[]
     for m in re.finditer(r'<node[^>]*class="android.widget.Switch"[^>]*>', x):
         node=m.group(0)
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
         c=re.search(r'checked="(\w+)"', node)
-        t=re.search(r'text="([^"]*)"', node)
         if b:
             x1,y1,x2,y2=map(int,b.groups())
-            out.append((((x1+x2)//2,(y1+y2)//2), c.group(1) if c else "?", t.group(1) if t else ""))
-    print("SWITCHES-"+tag, len(out), flush=True)
-    for i,(c,ch,t) in enumerate(out):
-        print("  SW"+str(i), c, ch, repr(t), flush=True)
+            out.append(((x1,y1,x2,y2), c.group(1) if c else "?"))
+    print("SW-"+tag, " ".join("%s@%s"%(b,ch) for b,ch in out), flush=True)
     return out
-def prefs():
-    p = sh("shell","cat","/data/data/com.aomdwn.browser/shared_prefs/aomdwn.xml").stdout
+def prefs(tag):
+    p = sh("shell","cat","/data/data/com.aomdwn.browser/shared_prefs/aomdwn_prefs.xml").stdout
     p = re.sub(r'\s+',' ', p)
-    print("PREFS", p[:900], flush=True)
+    print("PREFS-"+tag, p[:700], flush=True)
 
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9)
 print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:16].replace("\n"," "), flush=True)
 sh("root"); time.sleep(4); sh("wait-for-device", t=90); time.sleep(3)
 sh("shell","am","start","-n",PKG+"/.SettingsActivity"); time.sleep(6); shot("01-settings")
-sw = switches("start")
-prefs()
-if sw:
-    c = sw[0][0]
-    tap(c[0], c[1], "switch0-once"); time.sleep(2); shot("02-after1")
-    s2 = switches("after1")
-    tap(c[0], c[1], "switch0-twice"); time.sleep(2); shot("03-after2")
-    s3 = switches("after2")
-    prefs()
-# font slider: find the seekbar and drag it
+s = sw("start"); prefs("start")
+
+# A) tap the ROW (label side) of the first switch twice
+if s:
+    (x1,y1,x2,y2),_ = s[0]
+    ry = (y1+y2)//2
+    tap(800, ry, "row0-once"); time.sleep(2); sw("row1"); prefs("row1"); shot("02-row-once")
+    tap(800, ry, "row0-twice"); time.sleep(2); sw("row2"); prefs("row2"); shot("03-row-twice")
+
+# B) tap a bottom feature switch (index 5) twice on its centre
+if len(s) > 5:
+    (x1,y1,x2,y2),_ = s[5]
+    cx,cy = (x1+x2)//2, (y1+y2)//2
+    tap(cx, cy, "sw5-once"); time.sleep(2); sw("sw5a"); prefs("sw5a"); shot("04-sw5-on")
+    tap(cx, cy, "sw5-twice"); time.sleep(2); sw("sw5b"); prefs("sw5b"); shot("05-sw5-off")
+
+# C) font slider to max, then check a page
 x = xml()
 m = re.search(r'class="android.widget.SeekBar"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
 if m:
-    x1,y1,x2,y2 = map(int, m.groups())
-    print("SEEKBAR", x1,y1,x2,y2, flush=True)
-    y=(y1+y2)//2
-    tap(x2-20, y, "seek-max"); time.sleep(2); shot("04-seek-max")
-    prefs()
+    x1,y1,x2,y2 = map(int, m.groups()); y=(y1+y2)//2
+    tap(x1+8, y, "seek-min"); time.sleep(1); prefs("font-min"); shot("06-font-min")
+    tap(x2-8, y, "seek-max"); time.sleep(1); prefs("font-max"); shot("07-font-max")
+    x2b = xml()
+    for mm in re.finditer(r'text="([^"]*%)"[^>]*bounds', x2b):
+        print("BADGE", mm.group(1), flush=True)
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(4)
+sh("shell","am","start","-a","android.intent.action.VIEW","-d","https://en.wikipedia.org/wiki/Cat","-n",PKG+"/.MainActivity"); time.sleep(12)
+shot("08-page-max")
