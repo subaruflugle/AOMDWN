@@ -1471,6 +1471,22 @@ class MainActivity : BaseActivity() {
     private fun sizeLabel(item: MediaItem): String =
         if (item.size > 0) humanSize(item.size) else getString(R.string.size_unknown)
 
+    /**
+     * Turns a page-relative URL ("images/a.jpg", "/files/x.mp4", "//host/x.jpg") into an absolute
+     * one against the current page. Without this a relative media URL cannot be fetched or downloaded.
+     */
+    private fun resolveUrl(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return t
+        if (t.startsWith("data:") || t.startsWith("blob:")) return t
+        if (t.startsWith("http://") || t.startsWith("https://")) return t
+        if (t.startsWith("//")) return "https:" + t
+        if (t.startsWith("file:") || t.startsWith("content:") || t.startsWith("about:")) return t
+        val base = runCatching { tab().web.url }.getOrNull() ?: ""
+        if (base.isEmpty()) return t
+        return runCatching { java.net.URI(base).resolve(t).toString() }.getOrDefault(t)
+    }
+
     /** "file:clip.mp4", "content://x/clip.mp4", "blob:…" -> "clip.mp4". */
     private fun stripScheme(name: String): String {
         var n = name.trim()
@@ -1490,11 +1506,12 @@ class MainActivity : BaseActivity() {
 
     /** Content-Length via HEAD, so the row can show a real size. */
     private fun fetchMediaSize(item: MediaItem) {
-        if (!item.url.startsWith("http")) return
+        val target = resolveUrl(item.url)
+        if (!target.startsWith("http")) return
         Thread {
             val pageUrl = runCatching { tab().web.url }.getOrNull()
             fun open(method: String): java.net.HttpURLConnection? = runCatching {
-                val c = java.net.URL(item.url).openConnection() as java.net.HttpURLConnection
+                val c = java.net.URL(target).openConnection() as java.net.HttpURLConnection
                 c.requestMethod = method
                 c.instanceFollowRedirects = true
                 c.connectTimeout = 7000
@@ -1502,7 +1519,7 @@ class MainActivity : BaseActivity() {
                 c.setRequestProperty("User-Agent", Downloads.defaultUa ?: "Mozilla/5.0 (Linux; Android 13)")
                 c.setRequestProperty("Accept", "*/*")
                 if (!pageUrl.isNullOrBlank()) c.setRequestProperty("Referer", pageUrl)
-                android.webkit.CookieManager.getInstance().getCookie(item.url)?.let { c.setRequestProperty("Cookie", it) }
+                android.webkit.CookieManager.getInstance().getCookie(target)?.let { c.setRequestProperty("Cookie", it) }
                 c
             }.getOrNull()
 
@@ -1546,10 +1563,11 @@ class MainActivity : BaseActivity() {
         items.forEach { item ->
             val q = mediaQuality[item.url] ?: "auto"
             val quality = if (q == getString(R.string.best_available)) "auto" else q
-            val task = if (item.url.contains(".m3u8")) {
-                Downloads.add(item.url, DlKind.HLS, fileNameFor(item.url, null, null), quality, tab().web.url)
+            val target = resolveUrl(item.url)
+            val task = if (target.contains(".m3u8")) {
+                Downloads.add(target, DlKind.HLS, fileNameFor(target, null, null), quality, tab().web.url)
             } else {
-                Downloads.add(item.url, DlKind.DIRECT, fileNameFor(item.url, null, null), "auto", tab().web.url)
+                Downloads.add(target, DlKind.DIRECT, fileNameFor(target, null, null), "auto", tab().web.url)
             }
             mediaTaskIds[item.url] = task.id
         }
@@ -1609,12 +1627,13 @@ class MainActivity : BaseActivity() {
     }
 
     private fun chooseQuality(item: MediaItem) {
-        if (!item.url.contains(".m3u8")) {
+        val src = resolveUrl(item.url)
+        if (!src.contains(".m3u8")) {
             val opts = arrayOf(getString(R.string.quality_original), getString(R.string.quality_audio))
             AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                 .setItems(opts) { _, i ->
                     if (i == 0) downloadDirect(item) else {
-                        Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                        Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                         toast(getString(R.string.downloads_started))
                     }
                 }.show()
@@ -1622,23 +1641,23 @@ class MainActivity : BaseActivity() {
         }
         toast(getString(R.string.reading_qualities))
         Thread {
-            val variants = runCatching { Downloads.parseMaster(item.url) }.getOrDefault(emptyList())
+            val variants = runCatching { Downloads.parseMaster(src) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (variants.isEmpty()) {
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                         .setItems(arrayOf(getString(R.string.best_quality), getString(R.string.audio_only))) { _, i ->
                             val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
-                            Downloads.add(item.url, kind, nameFor(item, kind), "auto")
+                            Downloads.add(src, kind, nameFor(item, kind), "auto")
                             toast(getString(R.string.downloads_started))
                         }.show()
                 } else {
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                         .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
-                            Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
+                            Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
                         }
                         .setNegativeButton(getString(R.string.audio_only)) { _, _ ->
-                            Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                            Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
                         }
                         .show()
@@ -1662,8 +1681,9 @@ class MainActivity : BaseActivity() {
     }
 
     /** A page that is itself a file (…/app.apk, …/clip.mp4): show the media button for it. */
-    private fun startFileDownload(url: String, cd: String?, mime: String?) {
+    private fun startFileDownload(rawUrl: String, cd: String?, mime: String?) {
         maybeAskNotif()
+        val url = resolveUrl(rawUrl)
         val name = fileNameFor(url, cd, mime)
         Downloads.add(url, DlKind.DIRECT, name, "auto", tab().web.url)
         toast(getString(R.string.downloads_started) + " · " + name)

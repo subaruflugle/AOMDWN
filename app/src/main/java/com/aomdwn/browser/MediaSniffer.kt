@@ -8,7 +8,7 @@ data class MediaItem(val kind: String, val url: String, val label: String, val s
 object MediaSniffer {
     const val JS = """
 (function(){
-  function abs(u){ try { return new URL(u, document.baseURI).href } catch(e){ return u } }
+  function abs(u, base){ try { return new URL(u, base || document.baseURI).href } catch(e){ return u } }
 
   function scan(){
     var out = [];
@@ -19,32 +19,34 @@ object MediaSniffer {
         try { if (f.contentDocument) docs.push(f.contentDocument); } catch(e){}
       });
     } catch(e){}
-    function each(sel, fn){ docs.forEach(function(d){ try { d.querySelectorAll(sel).forEach(fn); } catch(e){} }); }
-    function add(kind, url, label, size){ if(!url) return; if(url.indexOf('data:')===0) return; out.push({kind:kind,url:abs(url),label:label||'',size:size||0}); }
+    function each(sel, fn){ docs.forEach(function(d){ try { d.querySelectorAll(sel).forEach(function(el){ fn(el, d); }); } catch(e){} }); }
+    function add(kind, url, label, size, base){ if(!url) return; if(url.indexOf('data:')===0) return; out.push({kind:kind,url:abs(url, base),label:label||'',size:size||0}); }
 
-    each('video, source', function(v){
+    each('video, source', function(v, d){
+      var base = d.baseURI;
       if (v.tagName === 'VIDEO') {
-        add('video', v.currentSrc || v.src, (v.title||document.title||'').slice(0,60), 0);
-        try { v.querySelectorAll('source').forEach(function(s){ add('video', s.src, '', 0); }); } catch(e){}
+        add('video', v.currentSrc || v.src, (v.title||document.title||'').slice(0,60), 0, base);
+        try { v.querySelectorAll('source').forEach(function(s){ add('video', s.src, '', 0, base); }); } catch(e){}
       } else {
         var t = (v.type||'').toLowerCase();
-        if (t.indexOf('video') >= 0) add('video', v.src, '', 0);
-        else if (t.indexOf('audio') >= 0) add('audio', v.src, '', 0);
+        if (t.indexOf('video') >= 0) add('video', v.src, '', 0, base);
+        else if (t.indexOf('audio') >= 0) add('audio', v.src, '', 0, base);
       }
     });
-    each('audio', function(a){ add('audio', a.currentSrc || a.src, '', 0); });
-    each('a[href]', function(a){
+    each('audio', function(a, d){ add('audio', a.currentSrc || a.src, '', 0, d.baseURI); });
+    each('a[href]', function(a, d){
       var h = a.href.toLowerCase();
       if (/\.(mp4|m3u8|mp3|m4a|webm|mkv|pdf|zip|apk|jpg|jpeg|png|gif|webp)(\?|$)/.test(h)) {
         var kind = /\.(mp3|m4a)(\?|$)/.test(h) ? 'audio' : /\.(jpg|jpeg|png|gif|webp)(\?|$)/.test(h) ? 'image' : /\.(pdf|zip|apk)(\?|$)/.test(h) ? 'file' : 'video';
-        add(kind, h, a.textContent ? a.textContent.trim().slice(0,60) : '', 0);
+        add(kind, a.getAttribute('href') || h, a.textContent ? a.textContent.trim().slice(0,60) : '', 0, d.baseURI);
       }
     });
     var imgs = [];
-    docs.forEach(function(d){ try { d.querySelectorAll('img').forEach(function(i){ imgs.push(i); }); } catch(e){} });
+    docs.forEach(function(d){ try { d.querySelectorAll('img').forEach(function(i){ imgs.push([i, d.baseURI]); }); } catch(e){} });
     var big = 0;
-    imgs.forEach(function(im){
-      if (im.naturalWidth >= 400 && big < 20) { add('image', im.currentSrc || im.src, im.alt||'', 0); big++; }
+    imgs.forEach(function(pair){
+      var im = pair[0];
+      if (im.naturalWidth >= 400 && big < 20) { add('image', im.currentSrc || im.getAttribute('src'), im.alt||'', 0, pair[1]); big++; }
     });
     var seen = {}, uniq = [];
     out.forEach(function(o){ if(!seen[o.url]){ seen[o.url]=1; uniq.push(o); } });
