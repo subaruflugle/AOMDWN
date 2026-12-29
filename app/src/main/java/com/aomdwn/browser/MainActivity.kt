@@ -1555,7 +1555,9 @@ class MainActivity : BaseActivity() {
                 if (c == null) { android.util.Log.i("AOMDL", "size-head-openfail url=$target"); return@runCatching }
                 val ct = c.contentType ?: ""
                 android.util.Log.i("AOMDL", "size-head code=${c.responseCode} len=${c.contentLengthLong} ct=$ct url=$target")
-                if (ct.startsWith("text/html")) isPage = true
+                // Only a 2xx text/html answer means "this link is a page". A 429/403/5xx error page
+                // is also HTML but the link may be a perfectly good file, so leave its size unknown.
+                if (ct.startsWith("text/html") && c.responseCode in 200..299) isPage = true
                 if (c.responseCode in 200..299) len = c.contentLengthLong
                 c.disconnect()
             }
@@ -1566,7 +1568,7 @@ class MainActivity : BaseActivity() {
                     c.setRequestProperty("Range", "bytes=0-0")
                     val ct = c.contentType ?: ""
                     android.util.Log.i("AOMDL", "size-range code=${c.responseCode} len=${c.contentLengthLong} ct=$ct cr=${c.getHeaderField("Content-Range")} url=$target")
-                    if (ct.startsWith("text/html")) isPage = true
+                    if (ct.startsWith("text/html") && c.responseCode in 200..299) isPage = true
                     if (c.responseCode in 200..299) {
                         val cr = c.getHeaderField("Content-Range")
                         val total = cr?.substringAfterLast('/')?.trim()?.toLongOrNull()
