@@ -692,11 +692,12 @@ class MainActivity : BaseActivity() {
         var row: LinearLayout? = null
         filtered.forEachIndexed { n, pair ->
             if (n % 2 == 0) {
-                row = LinearLayout(this)
-                row.orientation = LinearLayout.HORIZONTAL
+                val fresh = LinearLayout(this)
+                fresh.orientation = LinearLayout.HORIZONTAL
                 val lp = LinearLayout.LayoutParams(-1, -2)
                 lp.setMargins(0, 0, 0, dp(14))
-                grid.addView(row, lp)
+                grid.addView(fresh, lp)
+                row = fresh
             }
             val card = tabCard(pair.first, pair.second)
             val lp = LinearLayout.LayoutParams(0, dp(176), 1f)
