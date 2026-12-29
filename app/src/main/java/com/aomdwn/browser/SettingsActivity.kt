@@ -74,6 +74,7 @@ class SettingsActivity : BaseActivity() {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
                 Prefs.setFont(this@SettingsActivity, 80 + p)
                 fontValue.text = (80 + p).toString() + "%"
+                Zoom.push(80 + p)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}

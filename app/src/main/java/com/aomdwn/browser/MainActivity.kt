@@ -78,6 +78,11 @@ class MainActivity : BaseActivity() {
 
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
 
+    /** Applies a new font size to every tab that is already open, without a reload. */
+    private val onZoom: (Int) -> Unit = { v ->
+        runOnUiThread { tabs.forEach { t -> runCatching { t.web.settings.textZoom = v } } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appliedLang = Prefs.lang(this)
@@ -88,6 +93,7 @@ class MainActivity : BaseActivity() {
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
         DownloadNotifier.clearProgress(this)
+        Zoom.add(onZoom)
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -109,6 +115,8 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        val zoom = Prefs.font(this)
+        tabs.forEach { t -> runCatching { t.web.settings.textZoom = zoom } }
         if (appliedLang != Prefs.lang(this)) recreate()
     }
 
@@ -2254,6 +2262,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        Zoom.remove(onZoom)
         if (Prefs.clearOnExit(this)) {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()
