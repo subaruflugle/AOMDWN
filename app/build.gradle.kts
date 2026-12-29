@@ -11,8 +11,8 @@ android {
         applicationId = "com.aomdwn.browser"
         minSdk = 23
         targetSdk = 34
-        versionCode = 31
-        versionName = "1.5.5"
+        versionCode = 32
+        versionName = "1.5.6"
     }
 
     signingConfigs {

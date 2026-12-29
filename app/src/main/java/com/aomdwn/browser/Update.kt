@@ -4,24 +4,21 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.FileProvider
 import org.json.JSONObject
-import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
  * The in-app updater. It asks the AOMDWN site for the newest build, compares it with the version
- * that is installed, downloads the APK inside the app with the progress on screen, and hands it to
- * the package installer. Nothing installs silently: the installer screen always appears, and Android
- * asks for "install unknown apps" the first time, which the app requests at that moment.
+ * that is installed, and when there is something newer it offers to open the site, where the
+ * download and the install happen. Nothing is downloaded inside the app.
  */
 object Update {
     /** The site asks GitHub for the newest release on its side; the app only ever talks to the site. */
     private const val API = "https://aomdwn.pages.dev/api/latest"
+    private const val SITE = "https://aomdwn.pages.dev/"
     private val main = Handler(Looper.getMainLooper())
 
     data class Info(val version: String, val url: String, val notes: String)
@@ -68,66 +65,7 @@ object Update {
         }.start()
     }
 
-    /** Downloads the release APK into the app's own folder, reporting 0..100. */
-    fun download(c: Context, info: Info, onProgress: (Int) -> Unit, done: (File?) -> Unit) {
-        Thread {
-            var out: File? = null
-            try {
-                val dir = c.getExternalFilesDir(null) ?: c.cacheDir
-                val f = File(dir, "AOMDWN-" + info.version + ".apk")
-                if (f.exists()) f.delete()
-                val conn = URL(info.url).openConnection() as HttpURLConnection
-                conn.instanceFollowRedirects = true
-                conn.connectTimeout = 15000
-                conn.readTimeout = 20000
-                conn.setRequestProperty("User-Agent", "AOMDWN")
-                val total = conn.contentLength.toLong()
-                conn.inputStream.use { input ->
-                    f.outputStream().use { os ->
-                        val buf = ByteArray(64 * 1024)
-                        var read = 0L
-                        var last = -1
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            os.write(buf, 0, n)
-                            read += n
-                            if (total > 0) {
-                                val p = (read * 100 / total).toInt()
-                                if (p != last) {
-                                    last = p
-                                    main.post { onProgress(p) }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (f.length() > 100_000) out = f
-            } catch (e: Exception) {
-                out = null
-            }
-            val result = out
-            main.post { done(result) }
-        }.start()
-    }
-
-    fun canInstall(c: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= 26) c.packageManager.canRequestPackageInstalls() else true
-
-    /** Android's own "allow this app to install apps" screen, opened at the moment it is needed. */
-    fun askInstallPermission(a: Activity, req: Int) {
-        if (Build.VERSION.SDK_INT < 26) return
-        try {
-            a.startActivityForResult(
-                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    Uri.parse("package:" + a.packageName)), req)
-        } catch (e: Exception) {
-        }
-    }
-
     // ------------------------------------------------------------------ the screens
-
-    private var pending: File? = null
 
     /** Checks quietly on launch (at most every six hours) or on demand from Settings. */
     fun checkNow(a: Activity, manual: Boolean) {
@@ -148,56 +86,18 @@ object Update {
     fun offer(a: Activity, info: Info) {
         Dlg.message(a, a.getString(R.string.update_available),
             a.getString(R.string.update_body, info.version),
-            a.getString(R.string.download), a.getString(R.string.later)) { start(a, info) }
+            a.getString(R.string.open_site), a.getString(R.string.later)) { openSite(a) }
     }
 
-    /** Downloads with the progress on screen, then hands the file to the installer. */
-    fun start(a: Activity, info: Info) {
-        val col = android.widget.LinearLayout(a)
-        col.orientation = android.widget.LinearLayout.VERTICAL
-        val label = android.widget.TextView(a)
-        label.text = a.getString(R.string.downloading, 0)
-        label.setTextColor(Pal.muted(a))
-        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f)
-        val bar = android.widget.ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal)
-        bar.max = 100
-        bar.progressTintList = android.content.res.ColorStateList.valueOf(Pal.accent(a))
-        col.addView(label)
-        col.addView(bar, android.widget.LinearLayout.LayoutParams(-1, Dlg.dp(a, 10)).also { it.topMargin = Dlg.dp(a, 10) })
-        val d = Dlg.custom(a, a.getString(R.string.update_available), col, null, null, null)
-        download(a, info, { p ->
-            label.text = a.getString(R.string.downloading, p)
-            bar.progress = p
-        }) { f ->
-            d.dismiss()
-            if (f == null) {
-                toast(a, a.getString(R.string.update_failed))
-                return@download
-            }
-            pending = f
-            if (canInstall(a)) install(a, f) else Dlg.message(a, a.getString(R.string.update_available),
-                a.getString(R.string.install_permission), a.getString(R.string.allow), a.getString(R.string.later)) {
-                askInstallPermission(a, REQ_INSTALL)
-            }
+    /** The whole update happens on the site: it shows the newest version and serves the APK. */
+    private fun openSite(a: Activity) {
+        try {
+            a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SITE)))
+        } catch (e: Exception) {
+            toast(a, a.getString(R.string.no_net))
         }
-    }
-
-    const val REQ_INSTALL = 104
-
-    /** After Android's "install unknown apps" screen: carry on if it was granted. */
-    fun onInstallResult(a: Activity) {
-        val f = pending ?: return
-        if (canInstall(a)) install(a, f) else toast(a, a.getString(R.string.install_permission))
     }
 
     private fun toast(a: Activity, s: String) =
         android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_SHORT).show()
-
-    fun install(c: Context, f: File) {
-        val uri = FileProvider.getUriForFile(c, c.packageName + ".fileprovider", f)
-        val i = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        c.startActivity(i)
-    }
 }

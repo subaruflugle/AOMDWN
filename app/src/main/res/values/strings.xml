@@ -12,6 +12,7 @@
     <string name="media_found">عناصر قابلة للتنزيل</string>
     <string name="download_all">تنزيل الكل</string>
     <string name="download">تنزيل</string>
+    <string name="open_site">من الموقع</string>
     <string name="blocked">محجوب</string>
     <string name="adblock">مانع الإعلانات</string>
     <string name="cookies">مانع الكوكيز</string>
@@ -177,7 +178,7 @@
     <string name="delete">حذف</string>
     <string name="update_app">تحديث التطبيق</string>
     <string name="update_available">تحديث متاح</string>
-    <string name="update_body">الإصدار %s نزل. تحميل وتثبيت دلوقتي؟</string>
+    <string name="update_body">الإصدار %s نزل. نفتح الموقع تحمّله منه؟</string>
     <string name="later">لاحقًا</string>
     <string name="up_to_date">أنت على أحدث إصدار (%s)</string>
     <string name="downloading">جاري التحميل %1$d%%</string>

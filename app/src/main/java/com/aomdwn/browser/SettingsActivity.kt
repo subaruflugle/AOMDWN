@@ -366,10 +366,6 @@ class SettingsActivity : BaseActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == Update.REQ_INSTALL) {
-            Update.onInstallResult(this)
-            return
-        }
         if (resultCode != Activity.RESULT_OK) return
         val uri: android.net.Uri = data?.data ?: return
         if (requestCode == REQ_TREE) {
