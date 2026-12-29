@@ -112,6 +112,14 @@ class DownloadsActivity : BaseActivity() {
                     }
                 }
                 row.addView(act)
+
+                val share = iconBtn(R.drawable.ic_share, Pal.muted(this@DownloadsActivity)) { shareFile(t) }
+                share.contentDescription = "share:" + t.name
+                row.addView(share)
+
+                val del = iconBtn(R.drawable.ic_delete, Pal.accent(this@DownloadsActivity)) { confirmDelete(t) }
+                del.contentDescription = "delete:" + t.name
+                row.addView(del)
                 return wrap
             }
         }
@@ -120,26 +128,67 @@ class DownloadsActivity : BaseActivity() {
 
     private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show()
 
-    /** Opens the finished file itself through FileProvider (a file:// Uri is blocked since Android 7). */
-    private fun openDownloadedFile(t: DlTask) {
+    /** A quiet icon button in the row, same ripple and size as the chrome buttons. */
+    private fun iconBtn(res: Int, tint: Int, onClick: () -> Unit): android.widget.ImageButton {
+        val b = android.widget.ImageButton(this)
+        b.setImageResource(res)
+        b.setColorFilter(tint)
+        b.setPadding(dp(7), dp(7), dp(7), dp(7))
+        b.background = Dlg.ripple(this, 10)
+        b.layoutParams = LinearLayout.LayoutParams(dp(32), dp(32))
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    /** The file on disk for a finished task, or null when it was moved or deleted. */
+    private fun fileFor(t: DlTask): File? {
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), Prefs.downloadPath(this))
-        var f = File(dir, t.name)
-        if (!f.exists()) {
-            val hasExt = t.name.contains('.')
-            val base = if (hasExt) t.name.substringBeforeLast('.') else t.name
-            val ext = if (hasExt) "." + t.name.substringAfterLast('.') else ""
-            var i = 1
-            while (i < 60 && !f.exists()) {
-                val cand = File(dir, "$base ($i)$ext")
-                if (cand.exists()) f = cand
-                i++
-            }
+        val direct = File(dir, t.name)
+        if (direct.exists()) return direct
+        val hasExt = t.name.contains('.')
+        val base = if (hasExt) t.name.substringBeforeLast('.') else t.name
+        val ext = if (hasExt) "." + t.name.substringAfterLast('.') else ""
+        for (i in 1 until 60) {
+            val cand = File(dir, "$base ($i)$ext")
+            if (cand.exists()) return cand
         }
-        if (!f.exists()) { toast(getString(R.string.file_missing)); return }
+        return null
+    }
+
+    private fun mimeOf(f: File): String {
         val ext = f.extension.lowercase()
-        val mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+        return android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(if (ext == "apk") "apk" else ext)
             ?: "*/*"
+    }
+
+    private fun shareFile(t: DlTask) {
+        val f = fileFor(t)
+        if (f == null) { toast(getString(R.string.file_missing)); return }
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", f)
+            val i = Intent(Intent.ACTION_SEND)
+                .setType(mimeOf(f))
+                .putExtra(Intent.EXTRA_STREAM, uri)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            startActivity(Intent.createChooser(i, getString(R.string.share)))
+        }.onFailure { toast(getString(R.string.no_app_for_file)) }
+    }
+
+    private fun confirmDelete(t: DlTask) {
+        Dlg.message(this, null, getString(R.string.delete) + " " + t.name + "?", getString(R.string.delete),
+            getString(R.string.cancel)) {
+            if (t.status == DlStatus.DONE) fileFor(t)?.delete()
+            Downloads.remove(t.id)
+            (list.adapter as? BaseAdapter)?.notifyDataSetChanged()
+            toast(getString(R.string.delete))
+        }
+    }
+
+    /** Opens the finished file itself through FileProvider (a file:// Uri is blocked since Android 7). */
+    private fun openDownloadedFile(t: DlTask) {
+        val f = fileFor(t) ?: run { toast(getString(R.string.file_missing)); return }
+        val mime = mimeOf(f)
         runCatching {
             val uri = FileProvider.getUriForFile(this, packageName + ".fileprovider", f)
             val i = Intent(Intent.ACTION_VIEW)

@@ -171,4 +171,6 @@
     <string name="cancel">Annuler</string>
     <string name="pick_folder">Choisir un dossier</string>
     <string name="ok">OK</string>
+    <string name="share">Partager</string>
+    <string name="delete">Supprimer</string>
 </resources>

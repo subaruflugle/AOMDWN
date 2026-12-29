@@ -173,4 +173,6 @@
     <string name="cancel">Cancel</string>
     <string name="pick_folder">Select folder</string>
     <string name="ok">OK</string>
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
 </resources>

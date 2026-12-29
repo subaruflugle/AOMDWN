@@ -173,4 +173,6 @@
     <string name="cancel">إلغاء</string>
     <string name="pick_folder">اختيار مجلد</string>
     <string name="ok">موافق</string>
+    <string name="share">مشاركة</string>
+    <string name="delete">حذف</string>
 </resources>

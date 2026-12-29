@@ -279,6 +279,7 @@ class MainActivity : BaseActivity() {
         tabsBox.contentDescription = "tabs"
         barBrowse.addView(tabsBox)
 
+        barBrowse.addView(iconButton(R.drawable.ic_refresh) { reloadPage() }.apply { contentDescription = "reload" })
         barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) }.apply { contentDescription = "menu" })
         host.addView(barBrowse, FrameLayout.LayoutParams(-1, h))
         return host
@@ -942,6 +943,12 @@ class MainActivity : BaseActivity() {
     private fun goHome() {
         tab().web.loadUrl(START)
         address.setText("")
+    }
+
+    private fun reloadPage() {
+        val w = tab().web
+        if (w.url.isNullOrBlank()) { goHome(); return }
+        w.reload()
     }
 
     private fun goBack() { if (tab().web.canGoBack()) tab().web.goBack() }

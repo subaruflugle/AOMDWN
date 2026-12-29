@@ -262,4 +262,28 @@ for n in nodes(dump()):
 time.sleep(2)
 print("TABS-OPENED", opened_tabs, flush=True)
 shot("21-tabs")
+# ---------------------------------------------------------------- downloads: share and delete on a row
+DL_XML = "PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0ndXRmLTgnIHN0YW5kYWxvbmU9J3llcycgPz4KPG1hcD4KICAgIDxzdHJpbmcgbmFtZT0idGFza3MiPlt7JnF1b3Q7aWQmcXVvdDs6IDEsICZxdW90O3VybCZxdW90OzogJnF1b3Q7aHR0cHM6Ly9leGFtcGxlLmNvbS9jbGlwLm1wNCZxdW90OywgJnF1b3Q7a2luZCZxdW90OzogJnF1b3Q7RklMRSZxdW90OywgJnF1b3Q7bmFtZSZxdW90OzogJnF1b3Q7Y2xpcC5tcDQmcXVvdDssICZxdW90O3F1YWxpdHkmcXVvdDs6ICZxdW90O2F1dG8mcXVvdDssICZxdW90O3N0YXR1cyZxdW90OzogJnF1b3Q7RE9ORSZxdW90OywgJnF1b3Q7ZG9uZSZxdW90OzogMTIsICZxdW90O3RvdGFsJnF1b3Q7OiAxMiwgJnF1b3Q7c2VnRG9uZSZxdW90OzogMCwgJnF1b3Q7c2VnVG90YWwmcXVvdDs6IDB9XTwvc3RyaW5nPgo8L21hcD4K"
+sh("shell", "am", "force-stop", PKG); time.sleep(2)
+sh("shell", "mkdir", "-p", "/sdcard/Download/AOMDWN")
+sh("shell", "sh", "-c", "echo aomdwn-sample > /sdcard/Download/AOMDWN/clip.mp4")
+sh("shell", "sh", "-c", "echo " + DL_XML + " | base64 -d > /data/data/" + PKG + "/shared_prefs/aomdwn_dl.xml")
+uid = sh("shell", "stat", "-c", "%u", "/data/data/" + PKG).stdout.strip()
+if uid:
+    path = "/data/data/" + PKG + "/shared_prefs/aomdwn_dl.xml"
+    sh("shell", "chown", uid + ":" + uid, path)
+    sh("shell", "chmod", "660", path)
+    sh("shell", "restorecon", path)
+print("DL-SEEDED uid=" + uid, flush=True)
+sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(5)
+shot("22-downloads-actions")
+for n in nodes(dump()):
+    if n["desc"].startswith("share:"):
+        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "share"); break
+time.sleep(4); shot("23-share-sheet")
+back(); time.sleep(2)
+for n in nodes(dump()):
+    if n["desc"].startswith("delete:"):
+        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "delete"); break
+time.sleep(2); shot("24-dlg-delete")
 print("DONE", flush=True)
