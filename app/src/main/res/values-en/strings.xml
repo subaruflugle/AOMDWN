@@ -175,4 +175,14 @@
     <string name="ok">OK</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
+    <string name="update_app">App update</string>
+    <string name="update_available">Update available</string>
+    <string name="update_body">Version %s is out. Download and install now?</string>
+    <string name="later">Later</string>
+    <string name="up_to_date">You are on the latest version (%s)</string>
+    <string name="downloading">Downloading %1$d%%</string>
+    <string name="install_permission">Android needs permission for AOMDWN to install apps before the update can finish.</string>
+    <string name="allow">Allow</string>
+    <string name="update_failed">The download failed. Try again.</string>
+    <string name="checking">Checking for an update…</string>
 </resources>

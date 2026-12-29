@@ -173,4 +173,14 @@
     <string name="ok">Tamam</string>
     <string name="share">Paylaş</string>
     <string name="delete">Sil</string>
+    <string name="update_app">Uygulamayı güncelle</string>
+    <string name="update_available">Güncelleme var</string>
+    <string name="update_body">%s sürümü çıktı. Şimdi indirilsin ve kurulsun mu?</string>
+    <string name="later">Sonra</string>
+    <string name="up_to_date">En son sürümdesin (%s)</string>
+    <string name="downloading">İndiriliyor %1$d%%</string>
+    <string name="install_permission">Güncellemenin tamamlanması için Android'in AOMDWN'e uygulama kurma izni vermesi gerekiyor.</string>
+    <string name="allow">İzin ver</string>
+    <string name="update_failed">İndirme başarısız. Tekrar dene.</string>
+    <string name="checking">Güncelleme kontrol ediliyor…</string>
 </resources>

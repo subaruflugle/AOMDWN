@@ -92,6 +92,7 @@ class MainActivity : BaseActivity() {
         Downloads.init(this)
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
+        maybeCheckUpdate()
         DownloadNotifier.clearProgress(this)
         Zoom.add(onZoom)
         window.statusBarColor = Pal.bg(this)
@@ -378,6 +379,10 @@ class MainActivity : BaseActivity() {
         b.layoutParams = LinearLayout.LayoutParams(dp(38), dp(38))
         b.setOnClickListener { onClick(it) }
         return b
+    }
+
+    private fun maybeCheckUpdate() {
+        Update.checkNow(this, false)
     }
 
     private fun maybeAutoUpdateAdblock() {

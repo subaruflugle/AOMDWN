@@ -160,6 +160,10 @@ class SettingsActivity : BaseActivity() {
                 recreate()
             }
         }
+        val verValue = valueText(Update.installed(this), mono = true)
+        plainRow(general, getString(R.string.update_app), verValue).first.setOnClickListener {
+            Update.checkNow(this, true)
+        }
         navRow(general, getString(R.string.stats)) { startActivity(Intent(this, StatsActivity::class.java)) }
         navRow(general, getString(R.string.history)) { startActivity(Intent(this, HistoryActivity::class.java)) }
 
@@ -362,6 +366,10 @@ class SettingsActivity : BaseActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == Update.REQ_INSTALL) {
+            Update.onInstallResult(this)
+            return
+        }
         if (resultCode != Activity.RESULT_OK) return
         val uri: android.net.Uri = data?.data ?: return
         if (requestCode == REQ_TREE) {

@@ -286,4 +286,19 @@ for n in nodes(dump()):
     if n["desc"].startswith("delete:"):
         b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "delete"); break
 time.sleep(2); shot("24-dlg-delete")
+# ---------------------------------------------------------------- the in-app updater
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(5)
+open_settings(); to_top()
+if tap_text("تحديث التطبيق"):
+    time.sleep(8); shot("25-update-offer")
+    print("OFFER", "تحديث متاح" in dump(), flush=True)
+    if tap_text("تحميل"):
+        time.sleep(5); shot("26-update-progress")
+        time.sleep(30); shot("27-update-after-download")
+        x = dump()
+        print("AFTER-DL permission-dialog", "السماح" in x, "installer", "package" in x.lower(), flush=True)
+        if tap_text("السماح"):
+            time.sleep(4); shot("28-unknown-sources"); back(); time.sleep(4)
+            shot("29-installer")
+        print("INSTALLER-VISIBLE", "package" in dump().lower(), flush=True)
 print("DONE", flush=True)

@@ -175,4 +175,14 @@
     <string name="ok">موافق</string>
     <string name="share">مشاركة</string>
     <string name="delete">حذف</string>
+    <string name="update_app">تحديث التطبيق</string>
+    <string name="update_available">تحديث متاح</string>
+    <string name="update_body">الإصدار %s نزل. تحميل وتثبيت دلوقتي؟</string>
+    <string name="later">لاحقًا</string>
+    <string name="up_to_date">أنت على أحدث إصدار (%s)</string>
+    <string name="downloading">جاري التحميل %1$d%%</string>
+    <string name="install_permission">أندرويد محتاج إذن إن AOMDWN تثبّت تطبيقات عشان التحديث يكمّل.</string>
+    <string name="allow">السماح</string>
+    <string name="update_failed">التحميل فشل، جرّب تاني.</string>
+    <string name="checking">بنشوف لو فيه تحديث…</string>
 </resources>
