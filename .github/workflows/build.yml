@@ -37,13 +37,21 @@ jobs:
           AOMDWN_KEY_ALIAS: ${{ secrets.ALIAS }}
           AOMDWN_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
+      - name: Read version
+        id: ver
+        run: |
+          V=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "version $V"
+
       - name: Collect APK and hash
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/AOMDWN-1.4.7.apk
+          V=${{ steps.ver.outputs.v }}
+          cp app/build/outputs/apk/release/app-release.apk "out/AOMDWN-$V.apk"
           cd out
-          sha256sum AOMDWN-1.4.7.apk > AOMDWN-1.4.7.apk.sha256
-          cat AOMDWN-1.4.7.apk.sha256
+          sha256sum "AOMDWN-$V.apk" > "AOMDWN-$V.apk.sha256"
+          cat "AOMDWN-$V.apk.sha256"
           ls -l
 
       - name: Upload APK artifact
@@ -55,11 +63,11 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.7
-          name: AOMDWN v1.4.7
+          tag_name: v${{ steps.ver.outputs.v }}
+          name: AOMDWN v${{ steps.ver.outputs.v }}
           body: |
             واجهة زي التصميم: صفحة بداية، شريط سفلي، شريط عنوان.
             المرحلة التانية: اختيار الجودة وHLS والصوت فقط، طابور تنزيلات بالاستكمال، وضع القراءة، الوضع الغامق للمواقع، حجب الصور، منع النوافذ المنبثقة وإعادة التوجيه وإشعارات المواقع، الإحصائيات، PDF، صورة في صورة، ملء الشاشة، تثبيت الموقع، والنسخة الاحتياطية.
           files: |
-            out/AOMDWN-1.4.7.apk
-            out/AOMDWN-1.4.7.apk.sha256
+            out/AOMDWN-${{ steps.ver.outputs.v }}.apk
+            out/AOMDWN-${{ steps.ver.outputs.v }}.apk.sha256
