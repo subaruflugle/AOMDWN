@@ -99,6 +99,13 @@ class MainActivity : BaseActivity() {
         if (Prefs.biometric(this)) requireUnlock()
     }
 
+    override fun onPause() {
+        // A sheet left open would keep its scrim over the page after the activity comes back.
+        closeMediaSheet()
+        closeTabsOverlay()
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         if (appliedLang != Prefs.lang(this)) recreate()
@@ -1824,7 +1831,8 @@ class MainActivity : BaseActivity() {
         val o = JSONObject()
         o.put("blocked", AdBlocker.count())
         val total = Stats.blockedTotal(this)
-        val saved = Stats.human(Stats.savedBytes(this))
+        val saved = if (Prefs.lang(this) == "ar") Stats.humanAr(this, Stats.savedBytes(this))
+                    else Stats.human(Stats.savedBytes(this))
         o.put("savedLabel", getString(R.string.stats_saved_line, total, saved))
 
         val recent = JSONArray()

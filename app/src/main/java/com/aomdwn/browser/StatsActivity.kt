@@ -30,8 +30,8 @@ class StatsActivity : BaseActivity() {
         big(col, Stats.blockedTotal(this).toString(), getString(R.string.stats_all))
         big(col, Stats.blockedToday(this).toString(), getString(R.string.stats_today))
 
-        row(col, getString(R.string.stats_saved), Stats.human(Stats.savedBytes(this)))
-        row(col, getString(R.string.stats_data), Stats.human(Stats.bytesToday(this)))
+        row(col, getString(R.string.stats_saved), size(Stats.savedBytes(this)))
+        row(col, getString(R.string.stats_data), size(Stats.bytesToday(this)))
         row(col, getString(R.string.stats_queue), Downloads.all().count { it.status == DlStatus.RUNNING || it.status == DlStatus.QUEUED }.toString())
 
         val note = TextView(this)
@@ -43,6 +43,9 @@ class StatsActivity : BaseActivity() {
 
         setContentView(scroll)
     }
+
+    private fun size(b: Long): String =
+        if (Prefs.lang(this) == "ar") Stats.humanAr(this, b) else Stats.human(b)
 
     private fun big(parent: LinearLayout, value: String, label: String) {
         val box = LinearLayout(this)
