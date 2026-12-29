@@ -20,7 +20,8 @@ import java.net.URL
  * asks for "install unknown apps" the first time, which the app requests at that moment.
  */
 object Update {
-    private const val API = "https://api.github.com/repos/subaruflugle/AOMDWN/releases/latest"
+    /** The site asks GitHub for the newest release on its side; the app only ever talks to the site. */
+    private const val API = "https://aomdwn.pages.dev/api/latest"
     private val main = Handler(Looper.getMainLooper())
 
     data class Info(val version: String, val url: String, val notes: String)
@@ -50,22 +51,14 @@ object Update {
                 val conn = URL(API).openConnection() as HttpURLConnection
                 conn.connectTimeout = 12000
                 conn.readTimeout = 12000
-                conn.setRequestProperty("Accept", "application/vnd.github+json")
+                conn.setRequestProperty("Accept", "application/json")
                 conn.setRequestProperty("User-Agent", "AOMDWN")
                 val text = conn.inputStream.bufferedReader().use { it.readText() }
                 val o = JSONObject(text)
-                val tag = o.optString("tag_name", "")
-                var url = ""
-                val assets = o.optJSONArray("assets")
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name", "").endsWith(".apk", true)) {
-                        url = a.optString("browser_download_url", "")
-                        break
-                    }
-                }
-                if (tag.isNotBlank() && url.isNotBlank()) {
-                    info = Info(tag.removePrefix("v"), url, o.optString("body", ""))
+                val version = o.optString("version", "").removePrefix("v")
+                val url = o.optString("url", "")
+                if (o.optBoolean("ok", false) && version.isNotBlank() && url.isNotBlank()) {
+                    info = Info(version, url, o.optString("notes", ""))
                 }
             } catch (e: Exception) {
                 info = null
