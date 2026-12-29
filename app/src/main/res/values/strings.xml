@@ -165,4 +165,8 @@
     <string name="group_files_sub">%1$d ملف في الصفحة · %2$s</string>
     <string name="recent_downloads">آخر التحميلات</string>
     <string name="done_short">خلص</string>
+    <string name="add_shortcut_title">إضافة اختصار جديد</string>
+    <string name="name_placeholder">مثال: جوجل</string>
+    <string name="url_label">الرابط</string>
+    <string name="cancel">إلغاء</string>
 </resources>

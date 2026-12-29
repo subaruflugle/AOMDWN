@@ -165,4 +165,8 @@
     <string name="group_files_sub">Sayfada %1$d dosya · %2$s</string>
     <string name="recent_downloads">Son indirmeler</string>
     <string name="done_short">Tamam</string>
+    <string name="add_shortcut_title">Yeni kısayol ekle</string>
+    <string name="name_placeholder">ör. Google</string>
+    <string name="url_label">Bağlantı</string>
+    <string name="cancel">İptal</string>
 </resources>

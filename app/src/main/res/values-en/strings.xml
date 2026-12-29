@@ -165,4 +165,8 @@
     <string name="group_files_sub">%1$d files on this page · %2$s</string>
     <string name="recent_downloads">Recent downloads</string>
     <string name="done_short">Done</string>
+    <string name="add_shortcut_title">Add a new shortcut</string>
+    <string name="name_placeholder">e.g. Google</string>
+    <string name="url_label">URL</string>
+    <string name="cancel">Cancel</string>
 </resources>

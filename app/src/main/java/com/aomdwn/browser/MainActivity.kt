@@ -103,6 +103,7 @@ class MainActivity : BaseActivity() {
         // A sheet left open would keep its scrim over the page after the activity comes back.
         closeMediaSheet()
         closeTabsOverlay()
+        closeShortcutDialog()
         super.onPause()
     }
 
@@ -1964,81 +1965,229 @@ class MainActivity : BaseActivity() {
         getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE)
             .getString("shortcuts", DEFAULT_SHORTCUTS) ?: DEFAULT_SHORTCUTS
 
+    private var shortcutDialog: View? = null
+
+    private fun closeShortcutDialog() {
+        (shortcutDialog?.parent as? android.view.ViewGroup)?.removeView(shortcutDialog)
+        shortcutDialog = null
+    }
+
+    /** Add-shortcut dialog, built to the design: rounded card, labels, live icon preview, two buttons. */
     private fun showAddShortcut() {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(18), dp(6), dp(18), dp(4))
+        closeShortcutDialog()
 
-        val row = LinearLayout(this)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = android.view.Gravity.CENTER_VERTICAL
+        val overlay = FrameLayout(this)
+        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.isClickable = true
+        overlay.setOnClickListener { closeShortcutDialog() }
 
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = roundedBg(Pal.surface(this), dp(24).toFloat(), Pal.line(this), dp(1))
+        card.setPadding(dp(20), dp(20), dp(20), dp(20))
+        card.isClickable = true
+        val clp = FrameLayout.LayoutParams(-1, -2)
+        clp.gravity = Gravity.CENTER
+        clp.setMargins(dp(24), 0, dp(24), 0)
+        overlay.addView(card, clp)
+
+        val title = TextView(this)
+        title.text = getString(R.string.add_shortcut_title)
+        title.setTextColor(Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        card.addView(title)
+
+        // icon preview
+        val previewBox = FrameLayout(this)
         val preview = ImageView(this)
-        preview.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-        preview.scaleType = ImageView.ScaleType.FIT_CENTER
-        row.addView(preview)
+        preview.scaleType = ImageView.ScaleType.CENTER_CROP
+        previewBox.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        val previewLetter = TextView(this)
+        previewLetter.gravity = Gravity.CENTER
+        previewLetter.setTextColor(Color.WHITE)
+        previewLetter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        previewLetter.setTypeface(null, android.graphics.Typeface.BOLD)
+        previewBox.addView(previewLetter, FrameLayout.LayoutParams(-1, -1))
+        val previewSpinner = ProgressBar(this)
+        previewSpinner.visibility = View.GONE
+        previewBox.addView(previewSpinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        previewBox.background = roundedBg(withAlpha(Pal.accent(this), 0.14f), dp(16).toFloat(),
+            withAlpha(Pal.accent(this), 0.35f), dp(1))
+        val plp = LinearLayout.LayoutParams(dp(56), dp(56))
+        plp.setMargins(0, dp(14), 0, dp(4))
+        card.addView(previewBox, plp)
 
-        val nameIn = EditText(this)
-        nameIn.hint = getString(R.string.site_name_label)
-        row.addView(nameIn, LinearLayout.LayoutParams(0, -2, 1f))
-        box.addView(row)
+        fun paintPreview(host: String) {
+            val letter = if (host.isEmpty()) "+" else host.take(1).uppercase()
+            previewLetter.text = letter
+            previewLetter.visibility = if (preview.drawable == null) View.VISIBLE else View.GONE
+            previewBox.background = roundedBg(withAlpha(Pal.accent(this), 0.14f), dp(16).toFloat(),
+                withAlpha(Pal.accent(this), 0.35f), dp(1))
+        }
+        paintPreview("")
 
-        val urlIn = EditText(this)
-        urlIn.hint = "https://example.com"
-        urlIn.inputType = InputType.TYPE_TEXT_VARIATION_URI
-        urlIn.textDirection = View.TEXT_DIRECTION_LTR
-        box.addView(urlIn)
+        fun label(text: String): TextView {
+            val t = TextView(this)
+            t.text = text
+            t.setTextColor(Pal.muted(this))
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            t.setTypeface(null, android.graphics.Typeface.BOLD)
+            t.setPadding(dp(2), dp(12), dp(2), dp(6))
+            return t
+        }
 
+        fun input(hint: String, ltr: Boolean): EditText {
+            val e = EditText(this)
+            e.hint = hint
+            e.setTextColor(Pal.text(this))
+            e.setHintTextColor(Pal.muted(this))
+            e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            e.isSingleLine = true
+            e.setPadding(dp(12), dp(10), dp(12), dp(10))
+            e.background = roundedBg(Pal.bg(this), dp(12).toFloat(), Pal.line(this), dp(1))
+            if (ltr) {
+                e.textDirection = View.TEXT_DIRECTION_LTR
+                e.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                e.inputType = InputType.TYPE_TEXT_VARIATION_URI
+            }
+            return e
+        }
+
+        card.addView(label(getString(R.string.site_name_label)))
+        val nameIn = input(getString(R.string.name_placeholder), false)
+        card.addView(nameIn, LinearLayout.LayoutParams(-1, -2))
+
+        card.addView(label(getString(R.string.url_label)))
+        val urlIn = input("https://example.com", true)
+        card.addView(urlIn, LinearLayout.LayoutParams(-1, -2))
+
+        // buttons
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        val blp = LinearLayout.LayoutParams(-1, -2)
+        blp.setMargins(0, dp(18), 0, 0)
+        card.addView(buttons, blp)
+
+        val addBtn = TextView(this)
+        addBtn.text = getString(R.string.add)
+        addBtn.gravity = Gravity.CENTER
+        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        addBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        val cancelBtn = TextView(this)
+        cancelBtn.text = getString(R.string.cancel)
+        cancelBtn.gravity = Gravity.CENTER
+        cancelBtn.setTextColor(Pal.text(this))
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        cancelBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        cancelBtn.background = roundedBg(Pal.surface(this), dp(12).toFloat(), Pal.line(this), dp(1))
+        cancelBtn.setOnClickListener { closeShortcutDialog() }
+
+        fun paintAdd(enabled: Boolean) {
+            addBtn.isEnabled = enabled
+            addBtn.setTextColor(Color.WHITE)
+            addBtn.background = roundedBg(
+                if (enabled) Pal.accent(this) else withAlpha(Pal.accent(this), 0.35f),
+                dp(12).toFloat(), null, 0)
+        }
+        paintAdd(false)
+
+        val lp1 = LinearLayout.LayoutParams(0, dp(44), 1f)
+        lp1.setMargins(0, 0, dp(8), 0)
+        buttons.addView(addBtn, lp1)
+        buttons.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        // live icon preview + button state
         val handler = android.os.Handler(android.os.Looper.getMainLooper())
         var pending: Runnable? = null
-        val loadPreview = Runnable {
+        fun refreshPreview() {
             val raw = urlIn.text.toString().trim()
-            if (raw.isEmpty()) { preview.setImageDrawable(null); return@Runnable }
             val host = Favicons.hostOf(if (raw.startsWith("http")) raw else "https://$raw")
-            if (host.isEmpty()) { preview.setImageDrawable(null); return@Runnable }
+            paintAdd(nameIn.text.toString().trim().isNotEmpty() && raw.isNotEmpty() && host.contains("."))
+            if (host.isEmpty() || !host.contains(".")) {
+                preview.setImageDrawable(null)
+                previewLetter.text = "+"
+                previewLetter.visibility = View.VISIBLE
+                previewSpinner.visibility = View.GONE
+                return
+            }
+            val bundled = Favicons.bundled(this, host)
             val cached = Favicons.bitmap(this, host)
-            if (cached != null) { preview.setImageBitmap(cached); return@Runnable }
-            preview.setImageDrawable(null)
-            Thread {
-                if (Favicons.fetch(this, host)) {
-                    val b = Favicons.bitmap(this, host)
-                    if (b != null) runOnUiThread { preview.setImageBitmap(b) }
+            when {
+                bundled != null -> {
+                    runCatching {
+                        val bytes = android.util.Base64.decode(bundled.substringAfter("base64,"), android.util.Base64.DEFAULT)
+                        preview.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                    }
+                    previewLetter.visibility = View.GONE
+                    previewSpinner.visibility = View.GONE
                 }
-            }.start()
+                cached != null -> {
+                    preview.setImageBitmap(cached)
+                    previewLetter.visibility = View.GONE
+                    previewSpinner.visibility = View.GONE
+                }
+                else -> {
+                    preview.setImageDrawable(null)
+                    previewLetter.text = host.take(1).uppercase()
+                    previewLetter.visibility = View.VISIBLE
+                    previewSpinner.visibility = View.VISIBLE
+                    Thread {
+                        val ok = Favicons.fetch(this, host)
+                        val bmp = if (ok) Favicons.bitmap(this, host) else null
+                        runOnUiThread {
+                            previewSpinner.visibility = View.GONE
+                            if (bmp != null) {
+                                preview.setImageBitmap(bmp)
+                                previewLetter.visibility = View.GONE
+                            }
+                        }
+                    }.start()
+                }
+            }
         }
-        urlIn.addTextChangedListener(object : android.text.TextWatcher {
+
+        val watcher = object : android.text.TextWatcher {
             override fun afterTextChanged(s: android.text.Editable?) {
                 pending?.let { handler.removeCallbacks(it) }
-                pending = loadPreview
-                handler.postDelayed(loadPreview, 650)
+                val r = Runnable { refreshPreview() }
+                pending = r
+                handler.postDelayed(r, 450)
             }
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-        })
+        }
+        urlIn.addTextChangedListener(watcher)
+        nameIn.addTextChangedListener(watcher)
 
-        AlertDialog.Builder(this).setTitle(getString(R.string.new_shortcut)).setView(box)
-            .setPositiveButton(getString(R.string.add)) { _, _ ->
-                val raw = urlIn.text.toString().trim()
-                if (raw.isNotEmpty()) {
-                    val url = if (raw.startsWith("http")) raw else "https://$raw"
-                    val name = nameIn.text.toString().trim().ifEmpty { Favicons.hostOf(url) }
-                    val label = Favicons.hostOf(url).take(2).uppercase()
-                    runCatching {
-                        val arr = JSONArray(shortcutsJson())
-                        arr.put(JSONObject().put("label", label).put("name", name).put("url", url))
-                        getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
-                            .putString("shortcuts", arr.toString()).apply()
-                    }
-                    val host = Favicons.hostOf(url)
-                    Thread {
-                        Favicons.fetch(this, host)
-                        runOnUiThread { renderHome() }
-                    }.start()
-                    renderHome()
-                }
+        addBtn.setOnClickListener {
+            val raw = urlIn.text.toString().trim()
+            if (raw.isEmpty()) return@setOnClickListener
+            val url = if (raw.startsWith("http")) raw else "https://$raw"
+            val name = nameIn.text.toString().trim().ifEmpty { Favicons.hostOf(url) }
+            val label2 = Favicons.hostOf(url).take(2).uppercase()
+            runCatching {
+                val arr = JSONArray(shortcutsJson())
+                arr.put(JSONObject().put("label", label2).put("name", name).put("url", url))
+                getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
+                    .putString("shortcuts", arr.toString()).apply()
             }
-            .setNegativeButton(getString(R.string.close), null)
-            .show()
+            val host = Favicons.hostOf(url)
+            Thread {
+                Favicons.fetch(this, host)
+                runOnUiThread { renderHome() }
+            }.start()
+            renderHome()
+            closeShortcutDialog()
+        }
+
+        shortcutDialog = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        card.scaleX = 0.92f
+        card.scaleY = 0.92f
+        card.alpha = 0f
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start()
+        nameIn.requestFocus()
     }
 
     override fun onBackPressed() {
