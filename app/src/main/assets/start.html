@@ -209,7 +209,10 @@ function render(data){
   (data.shortcuts || []).forEach(function(s){
     var d = document.createElement('div');
     d.className = 'sc';
-    var inner = s.icon ? '<img src="' + s.icon + '" alt="">' : esc(s.label || initials(s.url));
+    var letter = esc(s.label || initials(s.url));
+    var inner = s.icon
+      ? '<img src="' + s.icon + '" alt="" onerror="this.style.display=\'none\';this.parentNode.innerHTML=\'' + letter + '\'">'
+      : letter;
     d.innerHTML = '<div class="box">' + inner + '</div><div class="lb">' + esc(s.name) + '</div>';
     d.onclick = function(){ AOMDWN.open(s.url); };
     g.appendChild(d);

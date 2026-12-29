@@ -47,6 +47,23 @@ object Stats {
     fun blockedToday(c: Context): Long { roll(c); return sp(c).getLong("blocked_today", 0) }
     fun bytesToday(c: Context): Long { roll(c); return sp(c).getLong("bytes_today", 0) }
 
+    /** Arabic units ("398 بايت", "2 ميجا"), so sizes never read as "B 398" in RTL text. */
+    fun humanAr(c: Context, bytes: Long): String {
+        if (bytes <= 0) return "0 بايت"
+        val kb = bytes / 1024.0
+        val mb = kb / 1024.0
+        val gb = mb / 1024.0
+        fun n(v: Double): String =
+            if (v >= 10 || v == v.toLong().toDouble()) v.toLong().toString()
+            else String.format(Locale.US, "%.1f", v)
+        return when {
+            gb >= 1 -> n(gb) + " جيجا"
+            mb >= 1 -> n(mb) + " ميجا"
+            kb >= 1 -> n(kb) + " كيلو"
+            else -> "$bytes بايت"
+        }
+    }
+
     fun human(bytes: Long): String = when {
         bytes >= 1024L * 1024L * 1024L -> String.format(Locale.US, "%.2f GB", bytes / 1073741824.0)
         bytes >= 1024L * 1024L -> String.format(Locale.US, "%.0f MB", bytes / 1048576.0)

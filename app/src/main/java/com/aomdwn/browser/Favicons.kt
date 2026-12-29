@@ -33,6 +33,33 @@ object Favicons {
         else -> "image/png"
     }
 
+    /** Brand icons shipped inside the APK for the default shortcuts (network is never required). */
+    private val BUNDLED = mapOf(
+        "youtube.com" to "site_youtube.png",
+        "m.youtube.com" to "site_youtube.png",
+        "facebook.com" to "site_facebook.png",
+        "m.facebook.com" to "site_facebook.png",
+        "instagram.com" to "site_instagram.png",
+        "www.instagram.com" to "site_instagram.png",
+        "x.com" to "site_x.png",
+        "twitter.com" to "site_x.png",
+        "telegram.org" to "site_telegram.png",
+        "web.telegram.org" to "site_telegram.png",
+        "tiktok.com" to "site_tiktok.png",
+        "www.tiktok.com" to "site_tiktok.png",
+        "whatsapp.com" to "site_whatsapp.png",
+        "web.whatsapp.com" to "site_whatsapp.png"
+    )
+
+    /** Data URI from the bundled asset, or null when this host has no bundled brand icon. */
+    fun bundled(c: Context, host: String): String? {
+        val asset = BUNDLED[host.lowercase()] ?: return null
+        return runCatching {
+            val bytes = c.assets.open(asset).readBytes()
+            "data:image/png;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        }.getOrNull()
+    }
+
     /** Cached icon as a data URI the page can put straight into an <img>. */
     fun dataUri(c: Context, host: String): String? {
         if (host.isBlank()) return null

@@ -173,36 +173,77 @@ object Downloads {
             if (!ref.isNullOrEmpty()) req.addRequestHeader("Referer", ref)
         }
         val dm = c.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val dmid = dm.enqueue(req)
+        val dmid = try {
+            dm.enqueue(req)
+        } catch (e: Exception) {
+            t.status = DlStatus.FAILED
+            t.error = e.message ?: "enqueue failed"
+            persist()
+            DownloadNotifier.failed(c, t.name)
+            return
+        }
         dmIds[t.id] = dmid
         rememberDmId(c, dmid)
         DownloadNotifier.started(c, t.name)
         Thread {
+            var misses = 0
+            var lastBytes = 0L
+            var lastAt = System.currentTimeMillis()
             while (true) {
-                Thread.sleep(700)
+                Thread.sleep(1000)
                 val cur = tasks.firstOrNull { it.id == t.id } ?: return@Thread
                 if (cur.status != DlStatus.RUNNING) return@Thread
                 val q = DownloadManager.Query().setFilterById(dmid)
-                dm.query(q).use { cs ->
-                    if (!cs.moveToFirst()) return@Thread
-                    val bytes = cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
-                    val total = cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
-                    val st = cs.getInt(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    cur.done = bytes
-                    if (total > 0) cur.total = total
-                    when (st) {
-                        DownloadManager.STATUS_SUCCESSFUL -> {
-                            cur.status = DlStatus.DONE; cur.done = cur.total; persist()
-                            finishDm(c, dm, dmid, t.name, true)
-                            return@Thread
-                        }
-                        DownloadManager.STATUS_FAILED -> {
-                            cur.status = DlStatus.FAILED; persist()
-                            finishDm(c, dm, dmid, t.name, false)
-                            return@Thread
-                        }
-                        else -> {}
+                val row = runCatching {
+                    dm.query(q).use { cs ->
+                        if (!cs.moveToFirst()) null
+                        else Triple(
+                            cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                            cs.getLong(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                            cs.getInt(cs.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        )
                     }
+                }.getOrNull()
+                if (row == null) {
+                    // A missing row is not the end of the job: keep polling, but do not spin forever.
+                    misses++
+                    if (misses >= 15) {
+                        cur.status = DlStatus.FAILED
+                        cur.error = "مفيش استجابة من مدير التنزيل"
+                        persist()
+                        finishDm(c, dm, dmid, t.name, false)
+                        return@Thread
+                    }
+                    continue
+                }
+                misses = 0
+                val bytes = row.first
+                val total = row.second
+                val st = row.third
+                cur.done = if (bytes > 0) bytes else cur.done
+                if (total > 0) cur.total = total
+                val now = System.currentTimeMillis()
+                if (now > lastAt) {
+                    val delta = cur.done - lastBytes
+                    if (delta >= 0) cur.speed = delta * 1000 / (now - lastAt)
+                    lastBytes = cur.done
+                    lastAt = now
+                }
+                if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                    if (cur.total <= 0) cur.total = cur.done
+                    cur.done = cur.total
+                    cur.speed = 0
+                    cur.status = DlStatus.DONE
+                    persist()
+                    finishDm(c, dm, dmid, t.name, true)
+                    return@Thread
+                }
+                if (st == DownloadManager.STATUS_FAILED) {
+                    cur.status = DlStatus.FAILED
+                    cur.speed = 0
+                    persist()
+                    finishDm(c, dm, dmid, t.name, false)
+                    return@Thread
                 }
             }
         }.start()

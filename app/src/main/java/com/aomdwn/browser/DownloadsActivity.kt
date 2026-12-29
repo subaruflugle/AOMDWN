@@ -78,12 +78,16 @@ class DownloadsActivity : BaseActivity() {
                 name.maxLines = 1
                 val sub = TextView(this@DownloadsActivity)
                 val pct = if (t.total > 0) (t.done * 100 / t.total) else 0
+                val ar = Prefs.lang(this@DownloadsActivity) == "ar"
+                fun size(b: Long) = if (ar) Stats.humanAr(this@DownloadsActivity, b) else Stats.human(b)
+                val pctLabel = if (ar) "$pct من 100" else "$pct%"
+                val speedLabel = if (ar) size(t.speed) + "/ث" else size(t.speed) + "/s"
                 sub.text = when (t.status) {
-                    DlStatus.DONE -> getString(R.string.status_done) + Stats.human(t.total)
+                    DlStatus.DONE -> getString(R.string.status_done) + size(t.total)
                     DlStatus.FAILED -> getString(R.string.status_failed) + (t.error ?: "")
-                    DlStatus.PAUSED -> getString(R.string.status_paused) + pct + "%"
+                    DlStatus.PAUSED -> getString(R.string.status_paused) + pctLabel
                     DlStatus.QUEUED -> getString(R.string.status_queued)
-                    DlStatus.RUNNING -> pct.toString() + "% · " + Stats.human(t.done) + " · " + Stats.human(t.speed) + "/s"
+                    DlStatus.RUNNING -> pctLabel + " · " + size(t.done) + " · " + speedLabel
                 }
                 sub.setTextColor(Pal.muted(this@DownloadsActivity))
                 sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)

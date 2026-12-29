@@ -474,8 +474,14 @@ class MainActivity : BaseActivity() {
                     view.evaluateJavascript(DarkMode.JS, null)
                 }
                 view.evaluateJavascript(MediaSniffer.JS, null)
+                rescanMedia(view)
                 sniffDirectFile(url)
                 refreshChrome()
+            }
+
+            override fun onLoadResource(view: WebView, url: String) {
+                super.onLoadResource(view, url)
+                scheduleRescan(view)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1662,6 +1668,24 @@ class MainActivity : BaseActivity() {
         }.start()
     }
 
+    private val rescanHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var rescanPending = false
+
+    /** Late DOM changes (viewers, preview pages) need another scan after the page settles. */
+    private fun rescanMedia(view: WebView) {
+        rescanHandler.postDelayed({ runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) } }, 1200)
+        rescanHandler.postDelayed({ runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) } }, 3500)
+    }
+
+    private fun scheduleRescan(view: WebView) {
+        if (rescanPending) return
+        rescanPending = true
+        rescanHandler.postDelayed({
+            rescanPending = false
+            runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) }
+        }, 1500)
+    }
+
     private fun sniffDirectFile(url: String) {
         if (url.startsWith("file://") || url.contains("start.html")) return
         if (!looksLikeFile(url)) return
@@ -1831,7 +1855,7 @@ class MainActivity : BaseActivity() {
                 val url = it.optString("url")
                 val host = Favicons.hostOf(url)
                 it.put("host", host)
-                it.put("icon", Favicons.dataUri(this, host) ?: "")
+                it.put("icon", Favicons.bundled(this, host) ?: Favicons.dataUri(this, host) ?: "")
                 scArr.put(it)
             }
         }
@@ -1855,9 +1879,10 @@ class MainActivity : BaseActivity() {
                 val arr = JSONArray(shortcutsJson())
                 for (i in 0 until arr.length()) {
                     val host = Favicons.hostOf(arr.getJSONObject(i).optString("url"))
-                    if (host.isNotEmpty() && Favicons.dataUri(this, host) == null) {
-                        if (Favicons.fetch(this, host)) changed = true
-                    }
+                    val needsNetwork = host.isNotEmpty() &&
+                        Favicons.bundled(this, host) == null &&
+                        Favicons.dataUri(this, host) == null
+                    if (needsNetwork && Favicons.fetch(this, host)) changed = true
                 }
             }
             if (changed) runOnUiThread { renderHome() }
