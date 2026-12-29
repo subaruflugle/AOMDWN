@@ -1,6 +1,6 @@
 import os, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
-APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.9/AOMDWN-1.4.9.apk"
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.10/AOMDWN-1.4.10.apk"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -54,21 +54,30 @@ for i in range(1,9):
 tree("after-dl")
 act("DownloadsActivity", 5); shot("06-downloads"); tree("dl-screen")
 dumplog("after-dl")
-print("PREFS", sh("shell","cat","/data/data/com.aomdwn.browser/shared_prefs/aomdwn_dl.xml").stdout.replace("\n"," ")[:1500], flush=True)
+print("PREFS", sh("shell","cat","/data/data/com.aomdwn.browser/shared_prefs/aomdwn_dl.xml").stdout.replace("\n"," ")[:1200], flush=True)
 sh("shell","input","keyevent","4"); time.sleep(2)
 
-act("SettingsActivity", 7); shot("07-settings")
-tap(158,511,"theme-switch"); time.sleep(4); shot("08-settings-dark")
-sh("shell","am","force-stop",PKG); time.sleep(3)
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9); shot("09-after-restart")
-
-openurl("https://en.wikipedia.org/wiki/Cat", 12)
-tap(324,1376,"tabs"); time.sleep(3); shot("10-tabs")
+# item 4: a slow download big enough to catch the middle of it
+sh("emu","network","speed","edge"); time.sleep(2)
+sh("shell","am","start","-a","android.intent.action.VIEW","-d",APK,"-n",PKG+"/.MainActivity"); time.sleep(2)
+act("DownloadsActivity", 2); shot("07-apk-start")
+for i in range(1,11):
+    time.sleep(1.0); shot("08-apk-progress-%02d"%i)
+sh("emu","network","speed","full"); time.sleep(10)
+act("DownloadsActivity", 4); shot("09-apk-done"); tree("apk")
+dumplog("apk")
 sh("shell","input","keyevent","4"); time.sleep(2)
 
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(6)
-tap(144,1231,"add-tile"); time.sleep(4)
+# item 8: tabs, keyboard closed, bar at y=2167
+openurl("https://en.wikipedia.org/wiki/Cat", 12); shot("10-tabs-before")
+tap(324,2167,"tabs"); time.sleep(3); shot("11-tabs")
+sh("shell","input","keyevent","4"); time.sleep(2)
+
+# item 7: shortcut dialog, home first
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(5)
+tap(541,2167,"home"); time.sleep(4); shot("12-home")
+tap(161,1235,"add-tile"); time.sleep(4); shot("13-dialog")
 tap(541,751,"name-field"); time.sleep(1); sh("shell","input","text","Wikipedia"); time.sleep(2)
 tap(541,943,"url-field"); time.sleep(1); sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(6)
-shot("11-dialog")
-tap(731,1099,"dialog-add"); time.sleep(6); shot("12-grid")
+shot("14-dialog-typed")
+tap(731,1099,"dialog-add"); time.sleep(6); shot("15-grid")
