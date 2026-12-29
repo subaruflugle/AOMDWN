@@ -1,5 +1,6 @@
 import os, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.7/AOMDWN-1.4.7.apk"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -36,17 +37,39 @@ time.sleep(6); shot("03-sheet-sizes")
 tap(114,1141,"row-download-jpg"); time.sleep(2); shot("04-dl-a")
 for i in range(1,11):
     time.sleep(1.2); shot("05-progress-%02d"%i)
-time.sleep(10); shot("06-sheet-done")
+time.sleep(12); shot("06-sheet-done")
 tree("after-dl")
 act("DownloadsActivity", 7); shot("07-downloads"); tree("dl-screen")
 sh("shell","input","keyevent","4"); time.sleep(3)
 
-act("SettingsActivity", 8); shot("08-settings")
-tap(360,891,"search-engine"); time.sleep(4); shot("09-engines")
+sh("emu","network","speed","edge"); time.sleep(2)
+sh("shell","am","start","-a","android.intent.action.VIEW","-d",APK,"-n",PKG+"/.MainActivity"); time.sleep(2)
+act("DownloadsActivity", 2); shot("08-apk-a")
+for i in range(1,13):
+    time.sleep(1.2); shot("09-apk-progress-%02d"%i)
+sh("emu","network","speed","full"); time.sleep(12)
+act("DownloadsActivity", 6); shot("10-apk-done"); tree("apk-done")
+sh("shell","input","keyevent","4"); time.sleep(3)
+
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(6)
+tap(144,1231,"add-tile"); time.sleep(4); shot("11-dialog")
+sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(6); shot("12-dialog-typed")
+tap(183,1424,"dialog-add"); time.sleep(6); shot("13-grid-after-add")
+
+openurl("https://en.wikipedia.org/wiki/Cat", 12)
+tap(324,2167,"tabs-324"); time.sleep(3); shot("14-tabs-324")
+sh("shell","input","keyevent","4"); time.sleep(2)
+tap(216,2167,"tabs-216"); time.sleep(3); shot("15-tabs-216")
+sh("shell","input","keyevent","4"); time.sleep(2)
+tap(432,2167,"tabs-432"); time.sleep(3); shot("16-tabs-432")
+sh("shell","input","keyevent","4"); time.sleep(2)
+
+act("SettingsActivity", 8); shot("17-settings")
+tap(360,891,"search-engine"); time.sleep(4); shot("18-engines")
 sh("shell","input","keyevent","4"); time.sleep(2)
 act("SettingsActivity", 6)
-tap(105,340,"theme-switch"); time.sleep(4); shot("10-settings-dark")
+tap(105,340,"theme-switch"); time.sleep(4); shot("19-settings-dark")
 sh("shell","am","force-stop",PKG); time.sleep(3)
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9)
 print("VER2", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:20].replace("\n"," "), flush=True)
-shot("11-after-restart")
+shot("20-after-restart")
