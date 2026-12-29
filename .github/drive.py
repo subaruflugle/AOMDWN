@@ -1,8 +1,8 @@
 import os, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
-RAW="https://raw.githubusercontent.com/subaruflugle/AOMDWN/screens/test/"
+JSD="https://cdn.jsdelivr.net/gh/subaruflugle/AOMDWN@screens/test/"
 APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.4/AOMDWN-1.4.4.apk"
-MEDIA="https://htmlpreview.github.io/?https://raw.githubusercontent.com/subaruflugle/AOMDWN/screens/test/media.html"
+MEDIA="https://htmlpreview.github.io/?"+JSD+"media.html"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -16,12 +16,10 @@ def shot(n):
     open(os.path.join(OUT,n+".png"),"wb").write(p); print("shot",n,flush=True)
 
 def tap(x,y,what):
-    print("TAP-"+what,x,y,flush=True)
-    sh("shell","input","tap",str(x),str(y))
+    print("TAP-"+what,x,y,flush=True); sh("shell","input","tap",str(x),str(y))
 
 def openurl(u, wait=4):
-    sh("shell","am","start","-a","android.intent.action.VIEW","-d",u,"-n",PKG+"/.MainActivity")
-    time.sleep(wait)
+    sh("shell","am","start","-a","android.intent.action.VIEW","-d",u,"-n",PKG+"/.MainActivity"); time.sleep(wait)
 
 def act(name, wait=6):
     sh("shell","am","start","-n",PKG+"/."+name); time.sleep(wait)
@@ -32,59 +30,46 @@ def tree(tag):
 sh("shell","pm","grant",PKG,"android.permission.POST_NOTIFICATIONS")
 sh("shell","rm","-rf","/sdcard/Download/AOMDWN")
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9)
-print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:30].replace("\n"," "), flush=True)
-shot("01-home-light")
+print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:20].replace("\n"," "), flush=True)
 
-# theme: switch, wait 3s, look for a stuck scrim
-tap(55,147,"theme-dark"); time.sleep(4); shot("02-home-dark")
-tap(57,148,"theme-light"); time.sleep(4); shot("03-home-light-again")
-
-# download progress: the real 2.1 MB APK over a throttled link so the row can be caught mid-way
+# a small file first, so the downloads screen has rows to open
+openurl(JSD+"pic.png", 10)
+# then the real APK over a throttled link, watched from the downloads screen
 sh("emu","network","speed","edge"); time.sleep(2)
-openurl(APK, 2)
+sh("shell","am","start","-a","android.intent.action.VIEW","-d",APK,"-n",PKG+"/.MainActivity"); time.sleep(2)
+act("DownloadsActivity", 3); shot("01-dl-a")
 for i in range(1,13):
-    time.sleep(2.2); shot("04-progress-%02d"%i)
+    time.sleep(1.4); shot("02-progress-%02d"%i)
 sh("emu","network","speed","full")
-time.sleep(6)
-act("DownloadsActivity", 7); shot("05-downloads"); tree("dl")
-tap(105,658,"open-image"); time.sleep(6); shot("06-open-image")
+time.sleep(10); act("DownloadsActivity", 6); shot("03-downloads"); tree("dl")
+tap(105,509,"open-pdf"); time.sleep(6); shot("04-open-pdf")
+sh("shell","input","keyevent","4"); time.sleep(3)
+act("DownloadsActivity", 5); tap(105,658,"open-image"); time.sleep(6); shot("05-open-image")
 sh("shell","input","keyevent","4"); time.sleep(3)
 
-# the media sheet, on four pages, always through the floating media button
-openurl(MEDIA, 13); shot("07-media-1")
-tap(64,1962,"fab-media-1"); time.sleep(4); shot("08-sheet-1")
-openurl(MEDIA, 14); shot("09-media-2")
-tap(64,1962,"fab-media-2"); time.sleep(4); shot("10-sheet-2")
-openurl(RAW+"page.html", 10); shot("11-plain")
-tap(64,1962,"fab-plain"); time.sleep(4); shot("12-sheet-3")
-openurl("https://en.wikipedia.org/wiki/Big_Buck_Bunny", 13); shot("13-wiki")
-tap(64,1962,"fab-wiki"); time.sleep(4); shot("14-sheet-4")
+# the media sheet on a rendered test page (htmlpreview over jsDelivr) and on a plain site page
+openurl(MEDIA, 14); shot("06-media")
+tap(64,1962,"fab-media"); time.sleep(5); shot("07-sheet-media")
+sh("shell","input","keyevent","4"); time.sleep(2)
+openurl("https://en.wikipedia.org/wiki/Cat", 13); shot("08-wiki")
+tap(64,1962,"fab-wiki"); time.sleep(5); shot("09-sheet-wiki")
 sh("shell","input","keyevent","4"); time.sleep(2)
 
-# the shortcut dialog
-act("MainActivity", 7); shot("15-home2")
-tap(144,1230,"add-tile"); time.sleep(3); shot("16-dialog")
-sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(4); shot("17-dialog-filled")
-sh("shell","input","keyevent","66"); time.sleep(4); shot("18-dialog-enter")
+# the shortcut dialog, from the home screen
+tap(539,2167,"home-icon"); time.sleep(5); shot("10-home")
+tap(144,1231,"add-tile"); time.sleep(4); shot("11-dialog")
+sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(4); shot("12-dialog-filled")
+sh("shell","input","keyevent","66"); time.sleep(5); shot("13-after-add")
 
-# tabs: three pages, then the tabs overlay from the bottom bar
-openurl(RAW+"page.html", 6)
-openurl("https://en.wikipedia.org/wiki/Cat", 8)
-openurl("https://en.wikipedia.org/wiki/Dog", 8)
-tap(216,2167,"tabs-icon"); time.sleep(4); shot("19-tabs"); 
-sh("shell","input","keyevent","4"); time.sleep(2)
-
-# incognito, then the tabs overlay again
-act("MainActivity", 5)
-tap(111,2167,"menu"); time.sleep(3); shot("20-menu")
-sh("shell","input","keyevent","4"); time.sleep(1)
+# tabs: a few pages, then the tabs icon in the bottom bar
+openurl(JSD+"page.html", 8)
+openurl("https://en.wikipedia.org/wiki/Dog", 9)
+tap(324,2167,"tabs-icon"); time.sleep(5); shot("14-tabs")
+sh("shell","input","keyevent","4"); time.sleep(3)
 
 # settings, straight to the activity
-act("SettingsActivity", 7); shot("21-settings-light")
-sh("shell","input","swipe","540","1900","540","700","300"); time.sleep(2); shot("22-settings-mid")
-sh("shell","input","swipe","540","1900","540","700","300"); time.sleep(2); shot("23-settings-low")
-sh("shell","input","swipe","540","1900","540","700","300"); time.sleep(2); shot("24-settings-end")
-sh("shell","am","force-stop",PKG); time.sleep(2)
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(8)
-print("VER2", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:30].replace("\n"," "), flush=True)
-shot("25-after-restart")
+act("SettingsActivity", 8); shot("15-settings-1")
+sh("shell","input","swipe","540","1800","540","600","250"); time.sleep(3); shot("16-settings-2")
+sh("shell","input","swipe","540","1800","540","600","250"); time.sleep(3); shot("17-settings-3")
+sh("shell","input","swipe","540","1800","540","600","250"); time.sleep(3); shot("18-settings-4")
+sh("shell","input","swipe","540","1800","540","600","250"); time.sleep(3); shot("19-settings-5")
