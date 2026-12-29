@@ -47,6 +47,7 @@ sh("shell","rm","-rf","/sdcard/Download/AOMDWN")
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9)
 print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:20].replace("\n"," "), flush=True)
 sh("root"); time.sleep(4); sh("wait-for-device", t=90); time.sleep(3)
+print("GMSOFF", sh("shell","pm","disable-user","--user","0","com.google.android.gms").stdout.replace("\n"," ")[:200], flush=True)
 sh("logcat","-c")
 
 openurl("https://en.wikipedia.org/wiki/Big_Buck_Bunny", 16); shot("01-wiki")
@@ -54,7 +55,10 @@ tap(64,1962,"fab-wiki"); time.sleep(6); shot("02-sheet")
 time.sleep(9); shot("03-sheet-sizes")
 dumplog("sizes")
 
-tap(114,1141,"row-download-jpg"); time.sleep(3); shot("04-dl-a")
+tap(114,1141,"row-circle-jpg"); time.sleep(3); shot("04-dl-a")
+print("CIRCLE-ADDS", len([l for l in logs().splitlines() if "add kind=" in l]), flush=True)
+tap(625,2167,"sheet-download-all"); time.sleep(3); shot("04c-dl-c")
+print("BIGBTN-ADDS", len([l for l in logs().splitlines() if "add kind=" in l]), flush=True)
 for i in range(1,7):
     time.sleep(1.5); shot("05-progress-%02d"%i)
 adds=[l for l in logs().splitlines() if "add kind=" in l]
