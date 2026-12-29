@@ -77,7 +77,7 @@ object Dlg {
             .setDuration(120).withEndAction { then() }.start()
     }
 
-    private fun title(c: Context, text: String): TextView = TextView(c).apply {
+    private fun titleView(c: Context, text: String): TextView = TextView(c).apply {
         this.text = text
         setTextColor(Pal.text(c))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
@@ -85,7 +85,7 @@ object Dlg {
         setPadding(dp(c, 18), dp(c, 16), dp(c, 18), dp(c, 2))
     }
 
-    private fun message(c: Context, text: String): TextView = TextView(c).apply {
+    private fun messageView(c: Context, text: String): TextView = TextView(c).apply {
         this.text = text
         setTextColor(Pal.muted(c))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
@@ -184,8 +184,8 @@ object Dlg {
 
     fun message(c: Context, title: String?, text: String, ok: String, cancel: String?, onOk: () -> Unit): Dialog {
         val card = shell(c, 300)
-        if (title != null) card.body.addView(title(c, title))
-        card.body.addView(message(c, text))
+        if (title != null) card.body.addView(titleView(c, title))
+        card.body.addView(messageView(c, text))
         buttons(card, ok, cancel, onOk)
         finish(card)
         return card.dialog
@@ -194,7 +194,7 @@ object Dlg {
     fun list(c: Context, title: String?, items: List<String>, onPick: (Int) -> Unit,
              negative: Pair<String, () -> Unit>? = null): Dialog {
         val card = shell(c, 300)
-        if (title != null) card.body.addView(title(c, title))
+        if (title != null) card.body.addView(titleView(c, title))
         items.forEachIndexed { i, label ->
             if (i > 0) card.body.addView(dividerView(c))
             val r = row(c, label) { onPick(i) }
@@ -214,7 +214,7 @@ object Dlg {
     fun custom(c: Context, title: String?, content: View, ok: String?, onOk: (() -> Unit)?,
                cancel: String?, extra: View? = null): Dialog {
         val card = shell(c, 320)
-        if (title != null) card.body.addView(title(c, title))
+        if (title != null) card.body.addView(titleView(c, title))
         val holder = FrameLayout(c)
         holder.setPadding(dp(c, 18), dp(c, 4), dp(c, 18), dp(c, 4))
         holder.addView(content, FrameLayout.LayoutParams(-1, -2))
