@@ -706,11 +706,12 @@ class MainActivity : BaseActivity() {
         var row: LinearLayout? = null
         filtered.forEachIndexed { n, pair ->
             if (n % 2 == 0) {
-                row = LinearLayout(this)
-                row.orientation = LinearLayout.HORIZONTAL
+                val fresh = LinearLayout(this)
+                fresh.orientation = LinearLayout.HORIZONTAL
+                row = fresh
                 val lp = LinearLayout.LayoutParams(-1, -2)
                 lp.setMargins(0, 0, 0, dp(14))
-                grid.addView(row, lp)
+                grid.addView(fresh, lp)
             }
             val card = tabCard(pair.first, pair.second)
             val lp = LinearLayout.LayoutParams(0, dp(176), 1f)
@@ -809,7 +810,7 @@ class MainActivity : BaseActivity() {
         url.maxLines = 1
         url.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         url.gravity = Gravity.CENTER
-        url.direction = View.LAYOUT_DIRECTION_LTR
+        url.layoutDirection = View.LAYOUT_DIRECTION_LTR
         val ulp = LinearLayout.LayoutParams(-1, -2)
         ulp.setMargins(0, dp(8), 0, 0)
         body.addView(url, ulp)
@@ -1264,7 +1265,7 @@ class MainActivity : BaseActivity() {
         folder.setTextColor(Pal.muted(this))
         folder.setTypeface(android.graphics.Typeface.MONOSPACE)
         folder.gravity = Gravity.CENTER
-        folder.direction = View.LAYOUT_DIRECTION_LTR
+        folder.layoutDirection = View.LAYOUT_DIRECTION_LTR
         folder.setPadding(dp(10), dp(6), dp(10), dp(6))
         folder.background = roundedBg(Pal.bg(this), dp(999).toFloat(), Pal.line(this), dp(1))
         folder.setOnClickListener { startActivity(Intent(this, DownloadsActivity::class.java)) }
@@ -1378,7 +1379,7 @@ class MainActivity : BaseActivity() {
             nm.setTypeface(android.graphics.Typeface.MONOSPACE)
             nm.maxLines = 1
             nm.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            nm.direction = View.LAYOUT_DIRECTION_LTR
+            nm.layoutDirection = View.LAYOUT_DIRECTION_LTR
             nm.setPadding(0, dp(1), 0, 0)
             col.addView(nm)
         }
