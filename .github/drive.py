@@ -1,7 +1,7 @@
 import os, re, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
 RAW="https://raw.githubusercontent.com/subaruflugle/AOMDWN/screens/test/"
-APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.0/AOMDWN-1.4.0.apk"
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.1/AOMDWN-1.4.1.apk"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -15,7 +15,7 @@ def shot(n):
     open(os.path.join(OUT,n+".png"),"wb").write(p); print("shot",n)
 
 def tree(tag):
-    print("TREE-"+tag, sh("shell","ls","-la","/sdcard/Download/AOMDWN").stdout.replace("\n"," | ")[:600])
+    print("TREE-"+tag, sh("shell","ls","-la","/sdcard/Download/AOMDWN").stdout.replace("\n"," | ")[:500])
 
 def where(tag):
     out=sh("shell","dumpsys","activity","activities").stdout
@@ -25,96 +25,109 @@ def ui(tag):
     sh("shell","uiautomator","dump","/sdcard/ui.xml", t=45)
     x=sh("shell","cat","/sdcard/ui.xml").stdout
     open(os.path.join(OUT,"ui-"+tag+".xml"),"w").write(x)
-    print("UI-"+tag, len(x))
     return x
 
-def find(xml, keys):
-    for m in re.finditer(r'<node[^>]*>', xml):
+def nodes(x):
+    for m in re.finditer(r'<node[^>]*>', x):
         tag=m.group(0)
         t=re.search(r'text="([^"]*)"', tag); d=re.search(r'content-desc="([^"]*)"', tag)
         b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', tag)
         if not b: continue
-        s=((t.group(1) if t else "")+" "+(d.group(1) if d else "")).strip()
+        yield ((t.group(1) if t else ""), (d.group(1) if d else ""), tuple(map(int,b.groups())), tag)
+
+def find(x, keys, nth=0):
+    hits=[]
+    for t,d,b,tag in nodes(x):
+        s=(t+" "+d).strip()
         for k in keys:
             if k.lower() in s.lower():
-                x1,y1,x2,y2=map(int,b.groups())
-                return ((x1+x2)//2,(y1+y2)//2)
+                hits.append(((b[0]+b[2])//2,(b[1]+b[3])//2,s[:30])); break
+    if len(hits)>nth: return hits[nth]
     return None
 
-def tapnode(xml, keys, what):
-    p=find(xml, keys)
+def tap(x, keys, what, nth=0):
+    p=find(x, keys, nth)
     if p:
-        print("TAP-"+what, p)
-        sh("shell","input","tap",str(p[0]),str(p[1])); time.sleep(3)
-        return True
+        print("TAP-"+what, p[0], p[1], p[2])
+        sh("shell","input","tap",str(p[0]),str(p[1])); time.sleep(3); return True
     print("NOTFOUND-"+what)
     return False
 
 def openurl(u):
-    sh("shell","am","start","-a","android.intent.action.VIEW","-d",u,"-n",PKG+"/.MainActivity")
-    time.sleep(3)
+    sh("shell","am","start","-a","android.intent.action.VIEW","-d",u,"-n",PKG+"/.MainActivity"); time.sleep(3)
 
 sh("shell","pm","grant",PKG,"android.permission.POST_NOTIFICATIONS")
 sh("shell","rm","-rf","/sdcard/Download/.AOMDWN","/sdcard/Download/_.AOMDWN","/sdcard/Download/AOMDWN")
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(8)
-x=ui("home-light"); shot("01-home-light")
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(9)
 print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:8])
+x=ui("home"); shot("01-home-light")
 
-# theme
-if tapnode(x, ["غامق","داكن","dark","الوضع"], "theme"):
+# 1/2: theme, twice
+if tap(x, ["غامق","داكن","dark"], "theme-dark"):
     time.sleep(2); x=ui("home-dark"); shot("02-home-dark")
-    tapnode(x, ["فاتح","light"], "theme-back")
-    time.sleep(2); shot("03-home-light-again")
+    tap(x, ["فاتح","light"], "theme-light"); time.sleep(2); shot("03-home-light-again")
 
-# downloads: apk, pdf, image
-openurl(APK); time.sleep(22)
-openurl(RAW+"dummy.pdf"); time.sleep(18)
-openurl(RAW+"pic.png"); time.sleep(18)
+# 3/5: two downloads, then the open button on each
+openurl(APK); time.sleep(20)
+openurl(RAW+"dummy.pdf"); time.sleep(16)
+openurl(RAW+"pic.png"); time.sleep(16)
 tree("three")
-
-# the open button
-r=sh("root"); print("ROOT", r.stdout.strip()[:40]); time.sleep(3); sh("wait-for-device")
+r=sh("root"); print("ROOT", r.stdout.strip()[:30]); time.sleep(3); sh("wait-for-device")
 sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(7)
 shot("04-downloads"); x=ui("downloads")
-opens=[m.start() for m in re.finditer(r'text="فتح"', x)]
-print("OPEN-BUTTONS", len(opens))
-if opens:
-    m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x[opens[0]:opens[0]+300])
-    if m:
-        x1,y1,x2,y2=map(int,m.groups())
-        print("TAP-open", (x1+x2)//2, (y1+y2)//2)
-        sh("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)); time.sleep(6)
-        shot("05-open-pdf"); where("open-pdf")
-        sh("shell","input","keyevent","3"); time.sleep(2)
-        sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(5)
-        x=ui("downloads2")
-        o2=[m.start() for m in re.finditer(r'text="فتح"', x)]
-        if len(o2)>1:
-            m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x[o2[1]:o2[1]+300])
-            if m:
-                x1,y1,x2,y2=map(int,m.groups())
-                print("TAP-open2", (x1+x2)//2, (y1+y2)//2)
-                sh("shell","input","tap",str((x1+x2)//2),str((y1+y2)//2)); time.sleep(6)
-                shot("06-open-image"); where("open-image")
+o=[m for m in re.finditer(r'text="فتح"', x)]
+print("OPEN-BUTTONS", len(o))
+for i,tag in enumerate(["pdf","image"]):
+    if len(o)>i:
+        m=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x[o[i]:o[i]+260])
+        if m:
+            b=list(map(int,m.groups())); cx,cy=(b[0]+b[2])//2,(b[1]+b[3])//2
+            print("TAP-open-"+tag, cx, cy)
+            sh("shell","input","tap",str(cx),str(cy)); time.sleep(7)
+            shot("05-open-"+tag); where("open-"+tag)
+            sh("shell","input","keyevent","3"); time.sleep(2)
+            sh("shell","am","start","-n",PKG+"/.DownloadsActivity"); time.sleep(5)
+            x=ui("downloads-"+tag)
 
-# the add-shortcut dialog
+# 4: the add-shortcut dialog
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(6)
 x=ui("home2")
-tapnode(x, ["إضافة","add"], "add-tile")
-time.sleep(2); x=ui("dialog"); shot("07-dialog")
-p=find(x, ["http","رابط","url","link"])
-if p:
-    print("TAP-field", p); sh("shell","input","tap",str(p[0]),str(p[1])); time.sleep(2)
-    sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(4)
-    shot("08-dialog-filled"); x=ui("dialog-filled")
-    tapnode(x, ["إضافة","حفظ","موافق","add","save","ok"], "confirm")
-    time.sleep(4); shot("09-grid")
+if tap(x, ["إضافة","add"], "add-tile"):
+    time.sleep(2); x=ui("dialog"); shot("06-dialog")
+    f=find(x, ["http","رابط","url","link","اكتب"])
+    if f:
+        print("TAP-field", f[0], f[1])
+        sh("shell","input","tap",str(f[0]),str(f[1])); time.sleep(2)
+        sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(5)
+        shot("07-dialog-filled"); x=ui("dialog-filled")
+        tap(x, ["إضافة","حفظ","موافق","add","save"], "confirm"); time.sleep(5)
+        shot("08-grid")
 
-# the theme must survive a restart
+# 6-10: tabs
 x=ui("home3")
-tapnode(x, ["غامق","داكن","dark"], "theme-to-dark")
-time.sleep(3)
+tap(x, ["المزيد","⋮","menu"], "menu"); time.sleep(2)
+x=ui("menu"); shot("09-menu")
+for i in range(2):
+    if tap(x, ["تبويب جديد","new tab"], "new-tab"):
+        time.sleep(4); x=ui("after-newtab")
+tap(x, ["تصفح خفي","incognito"], "incognito"); time.sleep(5)
+x=ui("after-incognito"); shot("10-after-incognito")
+tap(x, ["التبويبات","tabs"], "tabs-screen"); time.sleep(4)
+x=ui("tabs"); shot("11-tabs")
+sh("shell","input","keyevent","4"); time.sleep(3)
+
+# 11-15: settings
+x=ui("home4")
+tap(x, ["المزيد","⋮","menu"], "menu2"); time.sleep(2)
+x=ui("menu2")
+tap(x, ["الإعدادات","settings"], "settings"); time.sleep(4)
+x=ui("settings"); shot("12-settings-dark")
+tap(x, ["غامق","داكن","dark","المظهر"], "settings-theme"); time.sleep(3)
+shot("13-settings-light"); x=ui("settings-light")
+sh("shell","input","keyevent","3"); time.sleep(3)
+
+# theme must survive a restart
 sh("shell","am","force-stop",PKG); time.sleep(3)
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(7)
-shot("10-after-restart"); ui("restart")
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(8)
+shot("14-after-restart"); ui("restart")
 print("VERSION", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:8])
