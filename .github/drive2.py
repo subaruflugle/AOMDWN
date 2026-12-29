@@ -1,113 +1,142 @@
 import os, re, subprocess, time
-OUT="shots"; os.makedirs(OUT, exist_ok=True)
-PKG="com.aomdwn.browser"
+OUT = "shots"; os.makedirs(OUT, exist_ok=True)
+PKG = "com.aomdwn.browser"
 def sh(*a, t=120):
-    try: return subprocess.run(["adb",*a],capture_output=True,text=True,timeout=t)
+    try: return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=t)
     except Exception as e:
-        class R: stdout=""; stderr=str(e)
+        class R: stdout = ""; stderr = str(e)
         return R()
 def shot(n):
-    p=subprocess.run(["adb","exec-out","screencap","-p"],capture_output=True,timeout=60).stdout
-    open(os.path.join(OUT,n+".png"),"wb").write(p); print("shot",n,flush=True)
-def tap(x,y,what):
-    print("TAP",what,int(x),int(y),flush=True); sh("shell","input","tap",str(int(x)),str(int(y)))
+    p = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+    open(os.path.join(OUT, n + ".png"), "wb").write(p); print("shot", n, flush=True)
+def tap(x, y, what):
+    print("TAP", what, int(x), int(y), flush=True); sh("shell", "input", "tap", str(int(x)), str(int(y)))
 def dump():
-    sh("shell","uiautomator","dump","/sdcard/ui.xml",t=60)
-    return sh("shell","cat","/sdcard/ui.xml",t=60).stdout
+    sh("shell", "uiautomator", "dump", "/sdcard/ui.xml", t=60)
+    return sh("shell", "cat", "/sdcard/ui.xml", t=60).stdout
 def nodes(x):
-    out=[]
+    out = []
     for m in re.finditer(r'<node[^>]*>', x):
-        s=m.group(0)
-        cls=re.search(r'class="([^"]*)"',s); txt=re.search(r' text="([^"]*)"',s)
-        b=re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"',s)
-        ch=re.search(r'checked="(\w+)"',s)
+        s = m.group(0)
+        cls = re.search(r'class="([^"]*)"', s); txt = re.search(r' text="([^"]*)"', s)
+        b = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s)
+        ch = re.search(r'checked="(\w+)"', s)
         if cls and b:
             out.append(dict(cls=cls.group(1), text=(txt.group(1) if txt else ""),
-                            b=tuple(map(int,b.groups())), checked=(ch.group(1) if ch else None)))
+                            b=tuple(map(int, b.groups())), checked=(ch.group(1) if ch else None)))
     return out
 def switches(x):
-    ns=nodes(x); res=[]
+    """Switches sit on the left in an RTL layout; the label is the TextView to their right."""
+    ns = nodes(x); res = []
     for n in ns:
-        if n["cls"]!="android.widget.Switch": continue
-        x1,y1,x2,y2=n["b"]; cy=(y1+y2)//2
-        labels=[o["text"] for o in ns if o["cls"]=="android.widget.TextView" and o["text"]
-                and abs((o["b"][1]+o["b"][3])//2-cy)<=34 and o["b"][2]<=x1+5]
-        res.append(dict(b=n["b"], checked=n["checked"], label=(labels[0] if labels else "?")))
+        if n["cls"] != "android.widget.Switch": continue
+        x1, y1, x2, y2 = n["b"]; cy = (y1 + y2) // 2
+        labels = [o for o in ns if o["cls"] == "android.widget.TextView" and o["text"]
+                  and abs((o["b"][1] + o["b"][3]) // 2 - cy) <= 34 and o["b"][0] >= x2 - 12]
+        labels.sort(key=lambda o: -o["b"][0])
+        res.append(dict(b=n["b"], checked=n["checked"],
+                        label=(labels[0]["text"] if labels else "?" + str(n["b"]))))
     return res
+def find_by_bounds(ss, b):
+    for s in ss:
+        if s["b"] == b: return s
+    cx, cy = (b[0] + b[2]) // 2, (b[1] + b[3]) // 2
+    best = None
+    for s in ss:
+        sx, sy = (s["b"][0] + s["b"][2]) // 2, (s["b"][1] + s["b"][3]) // 2
+        d = abs(sx - cx) + abs(sy - cy)
+        if d <= 40 and (best is None or d < best[0]): best = (d, s)
+    return best[1] if best else None
 def state(tag):
-    ss=switches(dump())
-    print("STATE-"+tag, " | ".join("%s=%s@%s"%(s["label"],s["checked"],s["b"]) for s in ss), flush=True)
+    ss = switches(dump())
+    print("STATE-" + tag, " | ".join("%s=%s" % (s["label"], s["checked"]) for s in ss), flush=True)
     return ss
 def prefs(tag):
-    p=sh("shell","cat","/data/data/%s/shared_prefs/aomdwn_prefs.xml"%PKG).stdout
-    print("PREFS-"+tag, re.sub(r'\s+',' ',p)[:900], flush=True)
+    p = sh("shell", "cat", "/data/data/%s/shared_prefs/aomdwn_prefs.xml" % PKG).stdout
+    m = re.search(r'name="font" value="(\d+)"', p)
+    print("PREFS-" + tag, "font=" + (m.group(1) if m else "?"), flush=True)
 def back():
-    sh("shell","input","keyevent","4"); time.sleep(3)
+    sh("shell", "input", "keyevent", "4"); time.sleep(3)
 def open_settings():
-    sh("shell","am","start","-n",PKG+"/.SettingsActivity"); time.sleep(5)
+    sh("shell", "am", "start", "-n", PKG + "/.SettingsActivity"); time.sleep(5)
 def seekbar():
     for n in nodes(dump()):
-        if n["cls"]=="android.widget.SeekBar": return n["b"]
+        if n["cls"] == "android.widget.SeekBar": return n["b"]
     return None
 def seek(where, tag):
-    b=seekbar()
-    if not b: print("NO-SEEKBAR",tag,flush=True); return
-    x1,y1,x2,y2=b; cy=(y1+y2)//2
-    x = x1+6 if where=="min" else (x2-6 if where=="max" else (x1+x2)//2)
-    tap(x,cy,"seek-"+tag); time.sleep(2)
+    b = seekbar()
+    if not b:
+        print("NO-SEEKBAR", tag, flush=True); return None
+    x1, y1, x2, y2 = b; cy = (y1 + y2) // 2
+    # The bar is mirrored in RTL: the maximum is on the left.
+    x = x1 + 8 if where == "max" else (x2 - 8 if where == "min" else (x1 + x2) // 2)
+    tap(x, cy, "seek-" + tag); time.sleep(2)
     prefs(tag)
-    for m in re.finditer(r' text="(\d+%)"', dump()): print("BADGE-"+tag, m.group(1), flush=True)
-    shot("badge-"+tag)
+    val = None
+    for m in re.finditer(r' text="(\d+%)"', dump()):
+        val = m.group(1)
+    print("BADGE-" + tag, val, flush=True)
+    shot("badge-" + tag)
+    return val
 
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(10)
-print("VER", sh("shell","dumpsys","package",PKG).stdout.split("versionName=")[1][:20].replace("\n"," "), flush=True)
-sh("root"); time.sleep(4); sh("wait-for-device",t=90); time.sleep(3)
+# Play Services ANR'd once and took our app down with it (FontsProvider dependency), so it goes first.
+sh("shell", "pm", "disable-user", "--user", "0", "com.google.android.gms")
+sh("shell", "pm", "disable-user", "--user", "0", "com.google.android.gsf")
+time.sleep(3)
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(10)
+print("VER", sh("shell", "dumpsys", "package", PKG).stdout.split("versionName=")[1][:20].replace("\n", " "), flush=True)
+sh("root"); time.sleep(4); sh("wait-for-device", t=90); time.sleep(3)
 
-# ---- font size: a tab that is already open ----
-sh("shell","am","start","-a","android.intent.action.VIEW","-d","https://en.wikipedia.org/wiki/Cat","-n",PKG+"/.MainActivity")
-time.sleep(14); shot("01-page-100"); prefs("p100")
+# ---- font size on a tab that was already open ----
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://en.wikipedia.org/wiki/Cat",
+   "-n", PKG + "/.MainActivity")
+time.sleep(15)
+loaded = "wikipedia" in dump().lower()
+print("PAGE-LOADED", loaded, flush=True)
+shot("01-page-100"); prefs("p100")
 open_settings(); shot("02-settings-top")
-seek("max","120"); back(); shot("03-page-120")
-open_settings(); seek("min","80"); back(); shot("04-page-80")
-open_settings(); seek("mid","100"); back(); shot("05-page-100-again")
+seek("max", "max"); back(); shot("03-page-max")
+open_settings(); seek("min", "min"); back(); shot("04-page-min")
+open_settings(); seek("mid", "mid"); back(); shot("05-page-100-again")
 
-# ---- every switch, one by one ----
+# ---- every switch, one at a time ----
 open_settings(); shot("06-settings-start")
-tested={}; page=0; results=[]
-while page < 8:
-    ss=switches(dump())
-    todo=[s for s in ss if s["label"] not in tested]
+tested = {}; page = 0; results = []
+while page < 10:
+    ss = switches(dump())
+    todo = [s for s in ss if s["label"] not in tested]
     if not todo:
-        sh("shell","input","swipe","540","1800","540","1000","300"); time.sleep(2); page+=1; continue
+        sh("shell", "input", "swipe", "540", "1900", "540", "900", "300"); time.sleep(2); page += 1; continue
     for s in todo:
-        x1,y1,x2,y2=s["b"]; cx,cy=(x1+x2)//2,(y1+y2)//2
-        before=s["checked"]; lab=s["label"]
-        tap(cx,cy,"sw:"+lab); time.sleep(2)
-        mid=[t for t in switches(dump()) if t["label"]==lab]
-        after=mid[0]["checked"] if mid else "?"
-        tap(cx,cy,"sw-back:"+lab); time.sleep(2)
-        end=[t for t in switches(dump()) if t["label"]==lab]
-        again=end[0]["checked"] if end else "?"
-        tested[lab]=True
-        results.append((lab,s["b"],before,after,again))
-        print("SW %s bounds=%s before=%s after1=%s after2=%s"%(lab,s["b"],before,after,again), flush=True)
+        b = s["b"]; x1, y1, x2, y2 = b; cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+        lab = s["label"]
+        before = s["checked"]
+        tap(cx, cy, "sw:" + lab); time.sleep(2)
+        m1 = find_by_bounds(switches(dump()), b); after1 = m1["checked"] if m1 else "?"
+        tap(cx, cy, "sw-back:" + lab); time.sleep(2)
+        m2 = find_by_bounds(switches(dump()), b); after2 = m2["checked"] if m2 else "?"
+        tested[lab] = True
+        results.append((lab, b, before, after1, after2))
+        print("SW %s bounds=%s before=%s after1=%s after2=%s" % (lab, b, before, after1, after2), flush=True)
 shot("07-settings-end-of-sweep")
 
-# ---- persistence: set a known state, kill the app, look again ----
+# ---- persistence: change three, kill the app, look again ----
 def setsw(lab, want):
     for s in switches(dump()):
-        if s["label"]==lab:
-            x1,y1,x2,y2=s["b"]
-            if s["checked"]!=want: tap((x1+x2)//2,(y1+y2)//2,"set:"+lab); time.sleep(2)
-            return
-for lab,want in [("الكوكيز","false"),("حجب الصور","true"),("إشعارات التنزيل","false")]:
-    setsw(lab,want)
-before=state("before-kill")
-sh("shell","am","force-stop",PKG); time.sleep(2)
-sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(8)
-open_settings(); after=state("after-restart"); shot("08-settings-after-restart")
-bmap={s["label"]:s["checked"] for s in before}
-amap={s["label"]:s["checked"] for s in after}
-for k in sorted(set(bmap)|set(amap)):
-    print("PERSIST %s before=%s after=%s %s"%(k,bmap.get(k),amap.get(k),"OK" if bmap.get(k)==amap.get(k) else "MISMATCH"), flush=True)
+        if s["label"] == lab:
+            x1, y1, x2, y2 = s["b"]
+            if s["checked"] != want: tap((x1 + x2) // 2, (y1 + y2) // 2, "set:" + lab); time.sleep(2)
+            return True
+    return False
+for lab, want in [("مانع الكوكيز", "false"), ("حجب الصور", "true"), ("حجب إشعارات المواقع", "true")]:
+    print("SET", lab, want, setsw(lab, want), flush=True)
+before = state("before-kill")
+sh("shell", "am", "force-stop", PKG); time.sleep(2)
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(8)
+open_settings(); after = state("after-restart"); shot("08-settings-after-restart")
+bmap = {s["label"]: s["checked"] for s in before}
+amap = {s["label"]: s["checked"] for s in after}
+for k in sorted(set(bmap) | set(amap)):
+    print("PERSIST %s before=%s after=%s %s" % (k, bmap.get(k), amap.get(k),
+          "OK" if bmap.get(k) == amap.get(k) else "MISMATCH"), flush=True)
 print("DONE", flush=True)
