@@ -1705,14 +1705,13 @@ class MainActivity : BaseActivity() {
                     }
                 } else {
                     Dlg.list(this, getString(R.string.pick_quality), variants.map { it.second },
-                        { i ->
-                            Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
-                            toast(getString(R.string.downloads_started))
-                        },
                         getString(R.string.audio_only) to {
                             Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
-                        })
+                        }) { i ->
+                        Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
+                        toast(getString(R.string.downloads_started))
+                    }
                 }
             }
         }.start()

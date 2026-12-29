@@ -191,8 +191,8 @@ object Dlg {
         return card.dialog
     }
 
-    fun list(c: Context, title: String?, items: List<String>, onPick: (Int) -> Unit,
-             negative: Pair<String, () -> Unit>? = null): Dialog {
+    fun list(c: Context, title: String?, items: List<String>,
+             negative: Pair<String, () -> Unit>? = null, onPick: (Int) -> Unit): Dialog {
         val card = shell(c, 300)
         if (title != null) card.body.addView(titleView(c, title))
         items.forEachIndexed { i, label ->
