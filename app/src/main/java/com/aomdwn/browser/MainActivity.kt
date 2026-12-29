@@ -39,6 +39,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -46,7 +47,7 @@ import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : BaseActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var container: FrameLayout
@@ -79,11 +80,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appliedLang = Prefs.lang(this)
+        migrateShortcuts()
+        prefetchIcons()
         db = HistoryDb(this)
         Downloads.init(this)
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
-        askNotificationPermission()
+        DownloadNotifier.clearProgress(this)
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -93,6 +97,19 @@ class MainActivity : AppCompatActivity() {
         newTab(null, false)
         handleIntent(intent)
         if (Prefs.biometric(this)) requireUnlock()
+    }
+
+    override fun onPause() {
+        // A sheet left open would keep its scrim over the page after the activity comes back.
+        closeMediaSheet()
+        closeTabsOverlay()
+        closeShortcutDialog()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appliedLang != Prefs.lang(this)) recreate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -156,9 +173,10 @@ class MainActivity : AppCompatActivity() {
         fab.setPadding(dp(15), dp(15), dp(15), dp(15))
         fab.visibility = View.GONE
         fab.setOnClickListener { showMediaSheet() }
+        fab.animate().alpha(0f).setDuration(0).start()
         val fabLp = FrameLayout.LayoutParams(dp(58), dp(58))
         fabLp.gravity = Gravity.BOTTOM or Gravity.END
-        fabLp.setMargins(0, 0, dp(16), dp(84))
+        fabLp.setMargins(0, 0, dp(16), dp(104))
         root.addView(fab, fabLp)
 
         setContentView(root)
@@ -212,6 +230,7 @@ class MainActivity : AppCompatActivity() {
         fbg.setStroke(dp(1), Pal.line(this))
         field.background = fbg
         field.setPadding(dp(10), 0, dp(6), 0)
+        field.layoutDirection = View.LAYOUT_DIRECTION_LTR
 
         val lock = ImageView(this)
         lock.setImageResource(R.drawable.ic_lock)
@@ -225,7 +244,8 @@ class MainActivity : AppCompatActivity() {
         address.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         address.background = null
         address.isSingleLine = true
-        address.textDirection = View.TEXT_DIRECTION_RTL
+        address.textDirection = View.TEXT_DIRECTION_LTR
+        address.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         address.inputType = InputType.TYPE_TEXT_VARIATION_URI
         address.imeOptions = EditorInfo.IME_ACTION_GO
         address.setPadding(dp(8), 0, dp(8), 0)
@@ -266,7 +286,7 @@ class MainActivity : AppCompatActivity() {
         shieldChip.background = bg
         shieldChip.setPadding(dp(10), dp(5), dp(10), dp(5))
         val label = TextView(this)
-        label.text = "محجوب"
+        label.text = getString(R.string.blocked_chip)
         label.setTextColor(Pal.accent(this))
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
         val count = TextView(this)
@@ -289,12 +309,18 @@ class MainActivity : AppCompatActivity() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
         bar.setBackgroundColor(Pal.bg(this))
         bar.setPadding(dp(4), dp(6), dp(4), dp(8))
-        bar.addView(navButton(R.drawable.ic_back) { goBack() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(navButton(R.drawable.ic_forward) { goForward() }, LinearLayout.LayoutParams(0, dp(44), 1f))
-        bar.addView(navButton(R.drawable.ic_home) { goHome() }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        // Order is set explicitly from the chosen language, so it never depends on how the
+        // platform mirrors a ViewGroup. Bar itself stays LTR: what you add is what you see.
+        val rtl = Prefs.lang(this) == "ar"
+        bar.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        val backBtn = navButton(R.drawable.ic_back) { goBack() }
+        val fwdBtn = navButton(R.drawable.ic_forward) { goForward() }
+        // ic_back points left and ic_forward points right: flip both in Arabic so
+        // back points right (→) and forward points left (←), like Chrome Arabic.
+        if (rtl) { backBtn.scaleX = -1f; fwdBtn.scaleX = -1f }
+        val homeBtn = navButton(R.drawable.ic_home) { goHome() }
 
         val tabsBox = FrameLayout(this)
         val tabsIcon = ImageView(this)
@@ -313,9 +339,11 @@ class MainActivity : AppCompatActivity() {
         badgeLp.gravity = Gravity.TOP or Gravity.END
         tabsBox.addView(bottomBadge, badgeLp)
         tabsBox.setOnClickListener { showTabs() }
-        bar.addView(tabsBox, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val menuBtn = navButton(R.drawable.ic_menu) { showMenu(it) }
 
-        bar.addView(navButton(R.drawable.ic_menu) { showMenu(it) }, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val order: List<View> = if (rtl) listOf(menuBtn, tabsBox, homeBtn, fwdBtn, backBtn)
+                    else listOf(backBtn, fwdBtn, homeBtn, tabsBox, menuBtn)
+        order.forEach { bar.addView(it, LinearLayout.LayoutParams(0, dp(44), 1f)) }
         return bar
     }
 
@@ -346,7 +374,10 @@ class MainActivity : AppCompatActivity() {
         AdBlocker.update(this) { _, _, _ -> }
     }
 
-    private fun askNotificationPermission() {
+    /** Asked the first time a download starts, never on launch. */
+    private fun maybeAskNotif() {
+        if (notifAsked) return
+        notifAsked = true
         if (android.os.Build.VERSION.SDK_INT < 33) return
         runCatching {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
@@ -373,7 +404,7 @@ class MainActivity : AppCompatActivity() {
             )
             val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
                 .setTitle("AOMDWN")
-                .setSubtitle("افتح التطبيق بالبصمة")
+                .setSubtitle(getString(R.string.unlock_sub))
                 .setNegativeButtonText(getString(R.string.close))
                 .setAllowedAuthenticators(androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK)
                 .build()
@@ -410,6 +441,15 @@ class MainActivity : AppCompatActivity() {
         s.setSupportMultipleWindows(false)
         s.javaScriptCanOpenWindowsAutomatically = false
         web.setBackgroundColor(Pal.bg(this))
+        Downloads.defaultUa = s.userAgentString
+        web.setDownloadListener { url, _, contentDisposition, mimeType, _ ->
+            if (url.startsWith("http")) {
+                maybeAskNotif()
+                val name = fileNameFor(url, contentDisposition, mimeType)
+                Downloads.add(url, DlKind.DIRECT, name, "auto", tab.url)
+                toast(getString(R.string.downloads_started) + " · " + name)
+            }
+        }
         web.addJavascriptInterface(Bridge(), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
@@ -431,6 +471,7 @@ class MainActivity : AppCompatActivity() {
                 super.onPageStarted(view, url, favicon)
                 lastLoadHost = hostOf(url)
                 lastLoadAt = System.currentTimeMillis()
+                maybeHeadDownload(view, url)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -441,13 +482,24 @@ class MainActivity : AppCompatActivity() {
                     view.evaluateJavascript(DarkMode.JS, null)
                 }
                 view.evaluateJavascript(MediaSniffer.JS, null)
+                rescanMedia(view)
+                sniffDirectFile(url)
                 refreshChrome()
+            }
+
+            override fun onLoadResource(view: WebView, url: String) {
+                super.onLoadResource(view, url)
+                scheduleRescan(view)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url.toString()
                 if (!u.startsWith("http")) {
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))) }
+                    return true
+                }
+                if (looksLikeFile(u) && !u.contains("start.html")) {
+                    startFileDownload(u, null, null)
                     return true
                 }
                 val cleaned = cleanUrl(u)
@@ -460,12 +512,22 @@ class MainActivity : AppCompatActivity() {
                     val quick = System.currentTimeMillis() - lastLoadAt < 1800
                     val crossHost = newHost.isNotEmpty() && lastLoadHost.isNotEmpty() && newHost != lastLoadHost
                     if (!request.hasGesture() && quick && crossHost) {
-                        toast("اتمنع تحويل: " + newHost)
+                        toast(getString(R.string.redirect_blocked, newHost))
                         return true
                     }
                 }
-                return false
+                // Never hand a page navigation to another app (that is how a _blank link ended up
+                // in Chrome). POST stays with the WebView so forms keep working.
+                if (request.method != null && request.method != "GET") return false
+                view.loadUrl(cleaned)
+                return true
             }
+        }
+        web.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+            if (!fabWanted) return@setOnScrollChangeListener
+            val dy = scrollY - oldScrollY
+            if (dy > 6 && fab.alpha > 0.5f) fab.animate().alpha(0f).setDuration(140).start()
+            else if (dy < -6 && fab.alpha < 0.5f) fab.animate().alpha(1f).setDuration(140).start()
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -477,13 +539,13 @@ class MainActivity : AppCompatActivity() {
                 if (tabs.getOrNull(current) === tab) refreshChrome()
             }
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
-                if (Prefs.blockPopups(this@MainActivity)) toast("اتمنع نافذة منبثقة")
+                if (Prefs.blockPopups(this@MainActivity)) toast(getString(R.string.popup_blocked))
                 return false
             }
             override fun onPermissionRequest(request: PermissionRequest) {
                 if (Prefs.blockSiteNotifs(this@MainActivity)) {
                     request.deny()
-                    toast("اتمنع طلب إذن من الموقع")
+                    toast(getString(R.string.site_perm_blocked))
                 } else {
                     request.grant(request.resources)
                 }
@@ -522,7 +584,9 @@ class MainActivity : AppCompatActivity() {
         bottomBadge.text = tabs.size.toString()
         incognitoBar.visibility = if (t.incognito) View.VISIBLE else View.GONE
         val home = isHome(t)
-        barHome.visibility = if (home) View.VISIBLE else View.GONE
+        // The start page carries its own header (brand, shield, theme), so the native home bar
+        // stays hidden and the page matches the design exactly.
+        barHome.visibility = View.GONE
         barBrowse.visibility = if (home) View.GONE else View.VISIBLE
         val u = t.web.url ?: ""
         if (!home) address.setText(if (u == "about:blank") "" else u)
@@ -534,18 +598,283 @@ class MainActivity : AppCompatActivity() {
         shieldLabels.forEach { it.text = n }
     }
 
+    // ---------------- tabs screen (design: 2-column card grid) ----------------
+    private var tabsOverlay: View? = null
+    private var tabFilter = 0 // 0 = normal, 1 = incognito
+
     private fun showTabs() {
-        val names = tabs.map { t ->
-            val title = if (t.title.isBlank()) (if (isHome(t)) getString(R.string.new_tab) else (t.web.url ?: "")) else t.title
-            (if (t.incognito) "◌ " else "") + title
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.tabs) + " (" + tabs.size + ")")
-            .setItems(names) { _, which -> switchTab(which) }
-            .setPositiveButton(getString(R.string.new_tab)) { _, _ -> newTab(null, false) }
-            .setNeutralButton(getString(R.string.incognito)) { _, _ -> newTab(null, true) }
-            .setNegativeButton(getString(R.string.close)) { _, _ -> }
-            .show()
+        closeTabsOverlay()
+        val overlay = FrameLayout(this)
+        overlay.setBackgroundColor(Pal.bg(this))
+        overlay.isClickable = true
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(16), dp(8), dp(16), dp(12))
+        overlay.addView(col, FrameLayout.LayoutParams(-1, -1))
+
+        col.addView(tabsHeader())
+        val scroll = ScrollView(this)
+        val grid = LinearLayout(this)
+        grid.orientation = LinearLayout.VERTICAL
+        grid.setPadding(0, dp(4), 0, dp(8))
+        scroll.addView(grid)
+        col.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        fillTabGrid(grid)
+        col.addView(tabsActions())
+
+        tabsOverlay = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun closeTabsOverlay() {
+        (tabsOverlay?.parent as? android.view.ViewGroup)?.removeView(tabsOverlay)
+        tabsOverlay = null
+    }
+
+    private fun tabsHeader(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(0, dp(6), 0, dp(12))
+
+        val filters = LinearLayout(this)
+        filters.orientation = LinearLayout.HORIZONTAL
+        filters.gravity = Gravity.CENTER_VERTICAL
+        val normalCount = tabs.count { !it.incognito }
+        val incogCount = tabs.count { it.incognito }
+
+        filters.addView(filterPill(getString(R.string.tabs) + " " + normalCount, tabFilter == 0) { tabFilter = 0; showTabs() })
+        val gap = View(this)
+        filters.addView(gap, LinearLayout.LayoutParams(dp(8), 1))
+        filters.addView(filterPill(getString(R.string.incognito_short) + " " + incogCount, tabFilter == 1) { tabFilter = 1; showTabs() })
+        row.addView(filters, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val closeAll = TextView(this)
+        closeAll.text = getString(R.string.close_all)
+        closeAll.setTextColor(Pal.accent(this))
+        closeAll.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        closeAll.setTypeface(null, android.graphics.Typeface.BOLD)
+        closeAll.setPadding(dp(8), dp(8), dp(8), dp(8))
+        closeAll.setOnClickListener { closeAllTabs() }
+        row.addView(closeAll)
+
+        val x = TextView(this)
+        x.text = "✕"
+        x.gravity = Gravity.CENTER
+        x.setTextColor(Pal.text(this))
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        x.background = roundedBg(Pal.surface(this), dp(12).toFloat(), Pal.line(this), dp(1))
+        x.setOnClickListener { closeTabsOverlay() }
+        val xlp = LinearLayout.LayoutParams(dp(30), dp(30))
+        xlp.setMargins(dp(6), 0, 0, 0)
+        row.addView(x, xlp)
+        return row
+    }
+
+    private fun filterPill(text: String, active: Boolean, onClick: () -> Unit): View {
+        val t = TextView(this)
+        t.text = text
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        t.setTypeface(null, android.graphics.Typeface.BOLD)
+        t.setPadding(dp(14), dp(7), dp(14), dp(7))
+        if (active) {
+            t.setTextColor(android.graphics.Color.WHITE)
+            t.background = roundedBg(Pal.accent(this), dp(999).toFloat(), null, 0)
+        } else {
+            t.setTextColor(Pal.muted(this))
+            t.background = roundedBg(Pal.surface(this), dp(999).toFloat(), Pal.line(this), dp(1))
+        }
+        t.setOnClickListener { onClick() }
+        return t
+    }
+
+    private fun fillTabGrid(grid: LinearLayout) {
+        grid.removeAllViews()
+        val filtered = tabs.mapIndexed { i, t -> i to t }
+            .filter { (_, t) -> (tabFilter == 1) == t.incognito }
+        if (filtered.isEmpty()) {
+            val empty = TextView(this)
+            empty.text = getString(R.string.no_tabs_here)
+            empty.setTextColor(Pal.muted(this))
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            empty.gravity = Gravity.CENTER
+            empty.setPadding(0, dp(60), 0, 0)
+            grid.addView(empty, LinearLayout.LayoutParams(-1, -2))
+            return
+        }
+        var row: LinearLayout? = null
+        filtered.forEachIndexed { n, pair ->
+            if (n % 2 == 0) {
+                val fresh = LinearLayout(this)
+                fresh.orientation = LinearLayout.HORIZONTAL
+                row = fresh
+                val lp = LinearLayout.LayoutParams(-1, -2)
+                lp.setMargins(0, 0, 0, dp(14))
+                grid.addView(fresh, lp)
+            }
+            val card = tabCard(pair.first, pair.second)
+            val lp = LinearLayout.LayoutParams(0, dp(176), 1f)
+            lp.setMargins(if (n % 2 == 0) 0 else dp(7), 0, if (n % 2 == 0) dp(7) else 0, 0)
+            row?.addView(card, lp)
+            if (n % 2 == 1) row = null
+        }
+        if (filtered.size % 2 == 1) {
+            val filler = View(this)
+            val lp = LinearLayout.LayoutParams(0, 1, 1f)
+            lp.setMargins(dp(7), 0, 0, 0)
+            row?.addView(filler, lp)
+        }
+    }
+
+    private fun tabCard(index: Int, t: Tab): View {
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.clipToOutline = true
+        if (t.incognito) {
+            val g = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#1B1626"), Color.parseColor("#110E18")))
+            g.cornerRadius = dp(16).toFloat()
+            g.setStroke(dp(1), Color.parseColor("#7C4DFF"))
+            card.background = g
+        } else {
+            card.background = roundedBg(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
+        }
+        card.setOnClickListener {
+            switchTab(index)
+            closeTabsOverlay()
+        }
+
+        // header
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.setPadding(dp(10), dp(8), dp(10), dp(8))
+
+        val badge = TextView(this)
+        badge.text = if (t.incognito) "★" else "A"
+        badge.gravity = Gravity.CENTER
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+        badge.setTypeface(null, android.graphics.Typeface.BOLD)
+        badge.setTextColor(if (t.incognito) Color.parseColor("#D8C7FF") else Pal.accent(this))
+        badge.background = roundedBg(
+            if (t.incognito) Color.parseColor("#3A2B57") else withAlpha(Pal.accent(this), 0.16f),
+            dp(5).toFloat(), null, 0)
+        head.addView(badge, LinearLayout.LayoutParams(dp(16), dp(16)))
+
+        val title = TextView(this)
+        val label = if (t.title.isBlank()) (if (isHome(t)) getString(R.string.new_tab) else (t.web.url ?: "")) else t.title
+        title.text = label
+        title.setTextColor(if (t.incognito) Color.parseColor("#EDE7FF") else Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        val tlp = LinearLayout.LayoutParams(0, -2, 1f)
+        tlp.setMargins(dp(6), 0, dp(6), 0)
+        head.addView(title, tlp)
+
+        val x = TextView(this)
+        x.text = "✕"
+        x.gravity = Gravity.CENTER
+        x.setTextColor(Pal.muted(this))
+        x.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        x.setOnClickListener {
+            closeTab(index)
+            if (tabs.isEmpty()) { newTab(null, false) }
+            showTabs()
+        }
+        head.addView(x, LinearLayout.LayoutParams(dp(22), dp(22)))
+        card.addView(head, LinearLayout.LayoutParams(-1, -2))
+
+        // body
+        val body = LinearLayout(this)
+        body.orientation = LinearLayout.VERTICAL
+        body.gravity = Gravity.CENTER
+        body.setPadding(dp(10), dp(10), dp(10), dp(10))
+
+        val shield = ImageView(this)
+        shield.setImageResource(R.drawable.ic_shield)
+        shield.setColorFilter(if (t.incognito) Color.parseColor("#D8C7FF") else Pal.accent(this))
+        shield.setPadding(dp(9), dp(9), dp(9), dp(9))
+        shield.background = roundedBg(
+            if (t.incognito) Color.parseColor("#3A2B57") else withAlpha(Pal.accent(this), 0.16f),
+            dp(12).toFloat(), null, 0)
+        body.addView(shield, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val url = TextView(this)
+        url.text = if (isHome(t)) "aomdwn://home" else (t.web.url ?: "")
+        url.setTextColor(if (t.incognito) Color.parseColor("#C9B8F5") else Pal.muted(this))
+        url.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+        url.setTypeface(android.graphics.Typeface.MONOSPACE)
+        url.maxLines = 1
+        url.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+        url.gravity = Gravity.CENTER
+        url.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        val ulp = LinearLayout.LayoutParams(-1, -2)
+        ulp.setMargins(0, dp(8), 0, 0)
+        body.addView(url, ulp)
+
+        card.addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+        return card
+    }
+
+    private fun tabsActions(): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.setPadding(0, dp(6), 0, dp(4))
+
+        val add = TextView(this)
+        add.text = getString(R.string.new_tab)
+        add.gravity = Gravity.CENTER
+        add.setTextColor(Color.WHITE)
+        add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        add.setTypeface(null, android.graphics.Typeface.BOLD)
+        add.background = roundedBg(Pal.accent(this), dp(16).toFloat(), null, 0)
+        add.setOnClickListener {
+            newTab(null, false)
+            showTabs()
+        }
+
+        val incog = TextView(this)
+        incog.text = getString(R.string.incognito_browse)
+        incog.gravity = Gravity.CENTER
+        incog.setTextColor(Color.parseColor("#D8C7FF"))
+        incog.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        incog.setTypeface(null, android.graphics.Typeface.BOLD)
+        incog.background = roundedBg(Color.parseColor("#1F192C"), dp(16).toFloat(), Color.parseColor("#7C4DFF"), dp(1))
+        incog.setOnClickListener {
+            newTab(null, true)
+            showTabs()
+        }
+
+        val lp1 = LinearLayout.LayoutParams(0, dp(46), 1f)
+        lp1.setMargins(0, 0, dp(6), 0)
+        row.addView(add, lp1)
+        val lp2 = LinearLayout.LayoutParams(0, dp(46), 1f)
+        lp2.setMargins(dp(6), 0, 0, 0)
+        row.addView(incog, lp2)
+        return row
+    }
+
+    private fun closeAllTabs() {
+        val keep = tabs.firstOrNull { it.incognito == (tabFilter == 1) }
+        val remove = tabs.filter { it !== keep }
+        remove.forEach { t -> t.web.destroy() }
+        tabs.removeAll(remove)
+        if (tabs.isEmpty()) newTab(null, false)
+        val idx = tabs.indexOfFirst { it === keep }
+        current = if (idx >= 0) idx else 0
+        refreshChrome()
+        showTabs()
+    }
+
+    private fun roundedBg(fill: Int, radius: Float, stroke: Int?, width: Int): GradientDrawable {
+        val g = GradientDrawable()
+        g.setColor(fill)
+        g.cornerRadius = radius
+        if (stroke != null && width > 0) g.setStroke(width, stroke)
+        return g
     }
 
     private fun switchTab(index: Int) {
@@ -576,6 +905,13 @@ class MainActivity : AppCompatActivity() {
             q.contains(".") && !q.contains(" ") -> "https://$q"
             else -> Prefs.searchUrl(this, q)
         })
+        if (looksLikeFile(url)) {
+            startFileDownload(url, null, null)
+            address.setText(url)
+            address.clearFocus()
+            refreshChrome()
+            return
+        }
         tab().web.loadUrl(url)
         address.setText(url)
         address.clearFocus()
@@ -643,9 +979,9 @@ class MainActivity : AppCompatActivity() {
             val pm = getSystemService(Context.PRINT_SERVICE) as PrintManager
             val adapter = tab().web.createPrintDocumentAdapter("AOMDWN")
             pm.print("AOMDWN", adapter, PrintAttributes.Builder().build())
-            toast("اختار «حفظ كـ PDF» من شاشة الطباعة")
+            toast(getString(R.string.pdf_hint))
         } catch (e: Exception) {
-            toast("مش قادر أفتح الطباعة: " + e.message)
+            toast(getString(R.string.pdf_failed, e.message ?: ""))
         }
     }
 
@@ -654,9 +990,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 enterPictureInPictureMode(PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).build())
             } catch (e: Exception) {
-                toast("صورة في صورة مش مدعومة هنا")
+                toast(getString(R.string.pip_unsupported))
             }
-        } else toast("محتاج أندرويد 8 أو أحدث")
+        } else toast(getString(R.string.need_android8))
     }
 
     private fun toggleFullscreen() {
@@ -696,90 +1032,761 @@ class MainActivity : AppCompatActivity() {
                     .setIntent(Intent(Intent.ACTION_VIEW, Uri.parse(url), this, MainActivity::class.java))
                     .build()
                 sm.requestPinShortcut(shortcut, null)
-                toast("اطلب تثبيت «" + host + "» على الشاشة")
+                toast(getString(R.string.install_shortcut, host))
             } catch (e: Exception) {
-                toast("مش قادر أضيف الاختصار")
+                toast(getString(R.string.shortcut_failed))
             }
-        } else toast("محتاج أندرويد 8 أو أحدث")
+        } else toast(getString(R.string.need_android8))
     }
 
     // ---------------- media ----------------
-    private fun showMediaSheet() {
-        if (media.isEmpty()) { toast(getString(R.string.no_media)); return }
-        val labels = media.map { m ->
-            val kind = when (m.kind) {
-                "video" -> "فيديو"; "audio" -> "صوت"; "image" -> "صورة"; else -> "ملف"
-            }
-            val tail = Uri.parse(m.url).lastPathSegment ?: m.url
-            "$kind · " + (if (m.label.isBlank()) tail else m.label)
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(getString(R.string.media_found) + " (" + media.size + ")")
-            .setItems(labels) { _, which -> chooseQuality(media[which]) }
-            .setPositiveButton(getString(R.string.download_all)) { _, _ -> media.forEach { downloadDirect(it) } }
-            .setNeutralButton("خيارات أكتر") { _, _ -> showMediaBulk() }
-            .setNegativeButton(getString(R.string.close)) { _, _ -> }
-            .show()
+    private var fabWanted = false
+    private var appliedLang: String = ""
+    private var notifAsked = false
+
+    private fun syncFab() {
+        fab.visibility = if (fabWanted) View.VISIBLE else View.GONE
     }
 
-    private fun showMediaBulk() {
-        val images = media.filter { it.kind == "image" }
-        val opts = arrayOf(
-            "نزّل كل الصور (" + images.size + ")",
-            "شابتر مانجا كامل (" + images.size + " صورة بالترتيب)",
-            "تنزيل الكل (" + media.size + ")"
-        )
-        AlertDialog.Builder(this).setTitle("تنزيل بالجملة").setItems(opts) { _, i ->
-            when (i) {
-                0 -> { images.forEach { downloadDirect(it) }; toast("بدأ تنزيل " + images.size + " صورة") }
-                1 -> {
-                    images.forEachIndexed { idx, it ->
-                        Downloads.add(it.url, DlKind.DIRECT, "chapter_" + (idx + 1) + "_" + nameFor(it, DlKind.DIRECT), "auto")
-                    }
-                    toast("بدأ تنزيل الشابتر (" + images.size + " صورة)")
+    // ---------------- media bottom sheet (reference layout) ----------------
+    private var mediaSheetView: View? = null
+    private var mediaFilterKind = "all"
+    private val mediaQuality = HashMap<String, String>()
+    private val mediaRowViews = HashMap<String, Array<View>>()
+    private val mediaTaskIds = HashMap<String, Long>()
+    private var mediaButton: TextView? = null
+    private val sheetHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var mediaTicker: Runnable? = null
+
+    /** data:/blob: URIs are page-generated bytes, not files: never offer them for download. */
+    private fun cleanMedia(): List<MediaItem> =
+        media.filter { !it.url.startsWith("data:") && !it.url.startsWith("blob:") }
+
+    private fun showMediaSheet() {
+        val items = cleanMedia()
+        if (items.isEmpty()) { toast(getString(R.string.no_downloadable)); return }
+        mediaFilterKind = "all"
+        items.forEach { if (!mediaQuality.containsKey(it.url)) mediaQuality[it.url] = getString(R.string.best_available) }
+        buildMediaSheet(items)
+    }
+
+    private fun closeMediaSheet() {
+        mediaTicker?.let { sheetHandler.removeCallbacks(it) }
+        mediaTicker = null
+        (mediaSheetView?.parent as? android.view.ViewGroup)?.removeView(mediaSheetView)
+        mediaSheetView = null
+        mediaButton = null
+    }
+
+    private fun kindColor(kind: String): Int = when (kind) {
+        "video" -> Pal.accent(this)
+        "audio" -> Color.parseColor("#A855F7")
+        "image" -> Color.parseColor("#22C55E")
+        else -> Color.parseColor("#3B82F6")
+    }
+
+    private fun kindIcon(kind: String): Int = when (kind) {
+        "video" -> R.drawable.ic_video
+        "audio" -> R.drawable.ic_audio
+        "image" -> R.drawable.ic_image
+        else -> R.drawable.ic_file
+    }
+
+    private fun extOf(url: String): String {
+        val seg = runCatching { Uri.parse(url).lastPathSegment }.getOrNull() ?: ""
+        val e = seg.substringAfterLast('.', "").substringBefore('?')
+        return if (e.length in 1..5) e.uppercase() else ""
+    }
+
+    private fun buildMediaSheet(items: List<MediaItem>) {
+        closeMediaSheet()
+        mediaRowViews.clear()
+
+        val overlay = FrameLayout(this)
+        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.isClickable = true
+        overlay.setOnClickListener { closeMediaSheet() }
+
+        val sheet = LinearLayout(this)
+        sheet.orientation = LinearLayout.VERTICAL
+        sheet.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        sheet.isClickable = true
+        overlay.addView(sheet, FrameLayout.LayoutParams(-1, -2).also { it.gravity = Gravity.BOTTOM })
+
+        val visible = items.filter { mediaFilterKind == "all" || it.kind == mediaFilterKind }
+
+        // ---- header: round download-all, title + subtitle, close ----
+        val head = LinearLayout(this)
+        head.orientation = LinearLayout.HORIZONTAL
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.setPadding(dp(14), dp(14), dp(14), dp(8))
+
+        val allBtn = TextView(this)
+        allBtn.text = "⤓"
+        allBtn.gravity = Gravity.CENTER
+        allBtn.setTextColor(Color.WHITE)
+        allBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        allBtn.background = roundedBg(Pal.accent(this), dp(999).toFloat(), null, 0)
+        allBtn.setOnClickListener { startMany(visible) }
+        head.addView(allBtn, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val titleCol = LinearLayout(this)
+        titleCol.orientation = LinearLayout.VERTICAL
+        titleCol.setPadding(dp(12), 0, dp(8), 0)
+        val title = TextView(this)
+        title.text = getString(R.string.media_found)
+        title.setTextColor(Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        titleCol.addView(title)
+        val sub = TextView(this)
+        val host = runCatching { tab().web.url }.getOrNull()?.let { Favicons.hostOf(it) } ?: ""
+        sub.text = getString(R.string.media_sheet_sub, items.size, host)
+        sub.setTextColor(Pal.muted(this))
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        sub.setPadding(0, dp(2), 0, 0)
+        titleCol.addView(sub)
+        head.addView(titleCol, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val close = TextView(this)
+        close.text = "✕"
+        close.gravity = Gravity.CENTER
+        close.setTextColor(Pal.muted(this))
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        close.setOnClickListener { closeMediaSheet() }
+        head.addView(close, LinearLayout.LayoutParams(dp(28), dp(28)))
+        sheet.addView(head)
+
+        // ---- type filter pills ----
+        val kinds = items.map { it.kind }.distinct()
+        if (kinds.size > 1) {
+            val pills = LinearLayout(this)
+            pills.orientation = LinearLayout.HORIZONTAL
+            pills.setPadding(dp(14), 0, dp(14), dp(10))
+            val defs = listOf(
+                "all" to getString(R.string.filter_all) + " " + items.size,
+                "video" to getString(R.string.kind_video) + " " + items.count { it.kind == "video" },
+                "audio" to getString(R.string.kind_audio) + " " + items.count { it.kind == "audio" },
+                "image" to getString(R.string.filter_images) + " " + items.count { it.kind == "image" },
+                "file" to getString(R.string.filter_files) + " " + items.count { it.kind == "file" }
+            )
+            defs.forEach { (key, label) ->
+                if (key != "all" && items.none { it.kind == key }) return@forEach
+                val pill = TextView(this)
+                pill.text = label
+                pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                pill.setTypeface(null, android.graphics.Typeface.BOLD)
+                pill.setPadding(dp(11), dp(6), dp(11), dp(6))
+                if (mediaFilterKind == key) {
+                    pill.setTextColor(Color.WHITE)
+                    pill.background = roundedBg(Pal.accent(this), dp(999).toFloat(), null, 0)
+                } else {
+                    pill.setTextColor(Pal.muted(this))
+                    pill.background = roundedBg(Pal.bg(this), dp(999).toFloat(), Pal.line(this), dp(1))
                 }
-                else -> { media.forEach { downloadDirect(it) } }
+                pill.setOnClickListener {
+                    mediaFilterKind = key
+                    buildMediaSheet(items)
+                }
+                val plp = LinearLayout.LayoutParams(-2, -2)
+                plp.setMargins(0, 0, dp(6), 0)
+                pills.addView(pill, plp)
             }
-        }.show()
+            sheet.addView(pills)
+        }
+
+        // ---- rows ----
+        val scroll = ScrollView(this)
+        val list = LinearLayout(this)
+        list.orientation = LinearLayout.VERTICAL
+        list.setPadding(dp(12), 0, dp(12), dp(4))
+        scroll.addView(list)
+
+        if (mediaFilterKind == "all" || mediaFilterKind == "image") {
+            val imgs = items.filter { it.kind == "image" }
+            if (imgs.size >= 3) list.addView(groupRow(imgs, "image"))
+        }
+        if (mediaFilterKind == "all" || mediaFilterKind == "file") {
+            val files = items.filter { it.kind == "file" }
+            if (files.size >= 3) list.addView(groupRow(files, "file"))
+        }
+        visible.forEach { item -> list.addView(mediaRow(item)) }
+
+        val sh = (resources.displayMetrics.heightPixels * 0.55f).toInt()
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, minOf(sh, dp(400))))
+
+        // ---- recent downloads chips ----
+        val recent = Downloads.all().filter { it.status == DlStatus.DONE }.take(3)
+        if (recent.isNotEmpty()) {
+            val row = LinearLayout(this)
+            row.orientation = LinearLayout.HORIZONTAL
+            row.gravity = Gravity.CENTER_VERTICAL
+            row.setPadding(dp(14), dp(6), dp(14), dp(2))
+            val lbl = TextView(this)
+            lbl.text = getString(R.string.recent_downloads)
+            lbl.setTextColor(Pal.muted(this))
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            row.addView(lbl)
+            recent.forEach { t ->
+                val chip = TextView(this)
+                chip.text = t.name + " · " + humanSize(t.total)
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9f)
+                chip.setTextColor(Pal.muted(this))
+                chip.maxLines = 1
+                chip.ellipsize = android.text.TextUtils.TruncateAt.END
+                chip.setPadding(dp(8), dp(4), dp(8), dp(4))
+                chip.background = roundedBg(Pal.bg(this), dp(999).toFloat(), Pal.line(this), dp(1))
+                val clp = LinearLayout.LayoutParams(-2, -2)
+                clp.setMargins(dp(6), 0, 0, 0)
+                row.addView(chip, clp)
+            }
+            sheet.addView(row)
+        }
+
+        // ---- bottom bar: primary download-all + folder chip ----
+        val bottom = LinearLayout(this)
+        bottom.orientation = LinearLayout.HORIZONTAL
+        bottom.gravity = Gravity.CENTER_VERTICAL
+        bottom.setPadding(dp(14), dp(8), dp(14), dp(14))
+
+        val btn = TextView(this)
+        btn.gravity = Gravity.CENTER
+        btn.setTextColor(Color.WHITE)
+        btn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        btn.setTypeface(null, android.graphics.Typeface.BOLD)
+        btn.background = roundedBg(Pal.accent(this), dp(14).toFloat(), null, 0)
+        btn.text = getString(R.string.download_n, visible.size)
+        btn.setOnClickListener { startMany(visible) }
+        bottom.addView(btn, LinearLayout.LayoutParams(0, dp(46), 1f))
+
+        val folder = TextView(this)
+        folder.text = Prefs.downloadPath(this)
+        folder.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        folder.setTextColor(Pal.muted(this))
+        folder.setTypeface(android.graphics.Typeface.MONOSPACE)
+        folder.gravity = Gravity.CENTER
+        folder.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        folder.setPadding(dp(10), dp(6), dp(10), dp(6))
+        folder.background = roundedBg(Pal.bg(this), dp(999).toFloat(), Pal.line(this), dp(1))
+        folder.setOnClickListener { startActivity(Intent(this, DownloadsActivity::class.java)) }
+        val flp = LinearLayout.LayoutParams(-2, -2)
+        flp.setMargins(0, 0, dp(8), 0)
+        bottom.addView(folder, flp)
+        sheet.addView(bottom)
+        mediaButton = btn
+
+        mediaSheetView = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        tickProgress()
+    }
+
+    private fun groupRow(group: List<MediaItem>, kind: String): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(10), dp(10), dp(10), dp(10))
+        row.background = roundedBg(Pal.bg(this), dp(14).toFloat(), Pal.line(this), dp(1))
+        val rlp = LinearLayout.LayoutParams(-1, -2)
+        rlp.setMargins(0, 0, 0, dp(8))
+        row.layoutParams = rlp
+
+        row.addView(typeIcon(kind), LinearLayout.LayoutParams(dp(44), dp(44)))
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(11), 0, dp(11), 0)
+        val t = TextView(this)
+        t.text = if (kind == "image") getString(R.string.group_images) else getString(R.string.group_files)
+        t.setTextColor(Pal.text(this))
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        t.setTypeface(null, android.graphics.Typeface.BOLD)
+        col.addView(t)
+        val total = group.sumOf { if (it.size > 0) it.size else 0L }
+        val m = TextView(this)
+        val sizeText = if (total > 0) humanSize(total) else getString(R.string.size_unknown)
+        m.text = if (kind == "image") getString(R.string.group_images_sub, group.size, sizeText)
+                 else getString(R.string.group_files_sub, group.size, sizeText)
+        m.setTextColor(Pal.muted(this))
+        m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        m.setPadding(0, dp(2), 0, 0)
+        col.addView(m)
+        row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+
+        row.addView(circleButton { startMany(group) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        return row
+    }
+
+    private fun typeIcon(kind: String): View {
+        val box = ImageView(this)
+        box.setImageResource(kindIcon(kind))
+        box.setColorFilter(Color.WHITE)
+        box.setPadding(dp(11), dp(11), dp(11), dp(11))
+        box.background = roundedBg(withAlpha(kindColor(kind), 0.9f), dp(12).toFloat(), null, 0)
+        return box
+    }
+
+    private fun circleButton(onClick: () -> Unit): View {
+        val b = TextView(this)
+        b.text = "↓"
+        b.gravity = Gravity.CENTER
+        b.setTextColor(Pal.accent(this))
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+        b.background = roundedBg(withAlpha(Pal.accent(this), 0.12f), dp(999).toFloat(),
+            withAlpha(Pal.accent(this), 0.5f), dp(1))
+        b.setOnClickListener { onClick() }
+        return b
+    }
+
+    private fun mediaRow(item: MediaItem): View {
+        val row = LinearLayout(this)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setPadding(dp(10), dp(10), dp(10), dp(10))
+        row.background = roundedBg(Pal.bg(this), dp(14).toFloat(), Pal.line(this), dp(1))
+        val rlp = LinearLayout.LayoutParams(-1, -2)
+        rlp.setMargins(0, 0, 0, dp(8))
+        row.layoutParams = rlp
+
+        row.addView(typeIcon(item.kind), LinearLayout.LayoutParams(dp(44), dp(44)))
+
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        col.setPadding(dp(11), 0, dp(11), 0)
+
+        val title = TextView(this)
+        val ext = extOf(item.url)
+        title.text = kindLabel(item.kind) + " • " + (ext.ifEmpty { kindLabel(item.kind) })
+        title.setTextColor(Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        title.maxLines = 1
+        title.ellipsize = android.text.TextUtils.TruncateAt.END
+        col.addView(title)
+
+        val meta = TextView(this)
+        meta.text = sizeLabel(item)
+        meta.setTextColor(Pal.muted(this))
+        meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        meta.setPadding(0, dp(2), 0, 0)
+        col.addView(meta)
+
+        val fileName = mediaName(item)
+        if (fileName.isNotEmpty()) {
+            val nm = TextView(this)
+            nm.text = fileName
+            nm.setTextColor(Pal.muted(this))
+            nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f)
+            nm.setTypeface(android.graphics.Typeface.MONOSPACE)
+            nm.maxLines = 1
+            nm.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+            nm.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            nm.setPadding(0, dp(1), 0, 0)
+            col.addView(nm)
+        }
+
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        bar.progressTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
+        bar.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Pal.line(this))
+        bar.visibility = View.GONE
+        val barLp = LinearLayout.LayoutParams(-1, dp(3))
+        barLp.setMargins(0, dp(6), 0, 0)
+        col.addView(bar, barLp)
+
+        val pct = TextView(this)
+        pct.setTextColor(Pal.accent(this))
+        pct.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        pct.visibility = View.GONE
+        col.addView(pct)
+
+        row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+
+        val chip = TextView(this)
+        chip.visibility = if (item.kind == "video") View.VISIBLE else View.GONE
+        chip.text = mediaQuality[item.url] ?: getString(R.string.best_available)
+        chip.setTextColor(Pal.text(this))
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+        chip.setTypeface(null, android.graphics.Typeface.BOLD)
+        chip.setPadding(dp(9), dp(5), dp(9), dp(5))
+        chip.background = roundedBg(Pal.surface(this), dp(999).toFloat(), Pal.line(this), dp(1))
+        chip.setOnClickListener { pickQuality(item) }
+        val clp = LinearLayout.LayoutParams(-2, -2)
+        clp.setMargins(0, 0, dp(8), 0)
+        row.addView(chip, clp)
+
+        val btn = circleButton { startOne(item) }
+        row.addView(btn, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        val done = TextView(this)
+        done.text = "✔"
+        done.setTextColor(Color.parseColor("#22C55E"))
+        done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        done.gravity = Gravity.CENTER
+        done.visibility = View.GONE
+        row.addView(done, LinearLayout.LayoutParams(dp(40), dp(40)))
+
+        // [0]row [1]title [2]meta [3]chip [4]btn [5]bar [6]pct [7]done
+        mediaRowViews[item.url] = arrayOf(row, title, meta, chip, btn, bar, pct, done)
+        if (item.size <= 0L) fetchMediaSize(item)
+        return row
+    }
+
+    private fun pickQuality(item: MediaItem) {
+        val opts = arrayOf(getString(R.string.best_available), "1080p", "720p", "480p", "360p")
+        AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
+            .setItems(opts) { _, i ->
+                mediaQuality[item.url] = opts[i]
+                buildMediaSheet(cleanMedia())
+            }.show()
+    }
+
+    private fun kindLabel(kind: String): String = when (kind) {
+        "video" -> getString(R.string.kind_video)
+        "audio" -> getString(R.string.kind_audio)
+        "image" -> getString(R.string.kind_image)
+        else -> getString(R.string.kind_file)
+    }
+
+    /** Sizes read naturally in Arabic ("142 ميجا", "640 كيلو") and never flip inside RTL text. */
+    private fun humanSize(bytes: Long): String {
+        if (bytes <= 0) return getString(R.string.size_unknown)
+        val ar = Prefs.lang(this) == "ar"
+        val kb = bytes / 1024.0
+        val mb = kb / 1024.0
+        val gb = mb / 1024.0
+        return when {
+            gb >= 1 -> num(gb) + (if (ar) " جيجا" else " GB")
+            mb >= 1 -> num(mb) + (if (ar) " ميجا" else " MB")
+            else -> num(kb) + (if (ar) " كيلو" else " KB")
+        }
+    }
+
+    private fun num(v: Double): String =
+        if (v >= 10 || v == v.toLong().toDouble()) v.toLong().toString()
+        else String.format(java.util.Locale.US, "%.1f", v)
+
+    /** Arabic avoids the percent sign entirely ("67 من 100"), so it can never render as "%67". */
+    private fun pctText(p: Int): String =
+        if (Prefs.lang(this) == "ar") "$p من 100" else "$p%"
+
+    private fun sizeLabel(item: MediaItem): String =
+        if (item.size > 0) humanSize(item.size) else getString(R.string.size_unknown)
+
+    /**
+     * Turns a page-relative URL ("images/a.jpg", "/files/x.mp4", "//host/x.jpg") into an absolute
+     * one against the current page. Without this a relative media URL cannot be fetched or downloaded.
+     */
+    private fun resolveUrl(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return t
+        if (t.startsWith("data:") || t.startsWith("blob:")) return t
+        if (t.startsWith("http://") || t.startsWith("https://")) return t
+        if (t.startsWith("//")) return "https:" + t
+        if (t.startsWith("file:") || t.startsWith("content:") || t.startsWith("about:")) return t
+        val base = runCatching { tab().web.url }.getOrNull() ?: ""
+        if (base.isEmpty()) return t
+        return runCatching { java.net.URI(base).resolve(t).toString() }.getOrDefault(t)
+    }
+
+    /** "file:clip.mp4", "content://x/clip.mp4", "blob:…" -> "clip.mp4". */
+    private fun stripScheme(name: String): String {
+        var n = name.trim()
+        n = n.replace(Regex("^(file|content|blob|data|android_asset|android_res|asset):", RegexOption.IGNORE_CASE), "")
+        n = n.trimStart('/')
+        if (n.contains("://")) n = n.substringAfterLast('/')
+        return n
+    }
+
+    /** Real file name from the last path segment (URL-decoded), or "" when there is none. */
+    private fun mediaName(item: MediaItem): String {
+        val seg = runCatching { Uri.parse(item.url).lastPathSegment }.getOrNull() ?: ""
+        val decoded = stripScheme(runCatching { java.net.URLDecoder.decode(seg, "UTF-8") }.getOrDefault(seg)
+            .substringBefore('?').trim())
+        return if (decoded.isNotEmpty() && decoded.contains('.') && !decoded.startsWith("data")) decoded.take(70) else ""
+    }
+
+    /** Content-Length via HEAD, so the row can show a real size. */
+    private fun fetchMediaSize(item: MediaItem) {
+        val target = resolveUrl(item.url)
+        android.util.Log.i("AOMDL", "size-start raw=${item.url} target=$target")
+        if (!target.startsWith("http")) { android.util.Log.i("AOMDL", "size-skip target=$target"); return }
+        Thread {
+            val pageUrl = runCatching { tab().web.url }.getOrNull()
+            fun open(method: String): java.net.HttpURLConnection? = runCatching {
+                val c = java.net.URL(target).openConnection() as java.net.HttpURLConnection
+                c.requestMethod = method
+                c.instanceFollowRedirects = true
+                c.connectTimeout = 7000
+                c.readTimeout = 7000
+                c.setRequestProperty("User-Agent", Downloads.defaultUa ?: "Mozilla/5.0 (Linux; Android 13)")
+                c.setRequestProperty("Accept", "*/*")
+                if (!pageUrl.isNullOrBlank()) c.setRequestProperty("Referer", pageUrl)
+                android.webkit.CookieManager.getInstance().getCookie(target)?.let { c.setRequestProperty("Cookie", it) }
+                c
+            }.getOrNull()
+
+            var len = -1L
+            // 1) HEAD
+            runCatching {
+                val c = open("HEAD")
+                if (c == null) { android.util.Log.i("AOMDL", "size-head-openfail url=$target"); return@runCatching }
+                android.util.Log.i("AOMDL", "size-head code=${c.responseCode} len=${c.contentLengthLong} url=$target")
+                if (c.responseCode in 200..299) len = c.contentLengthLong
+                c.disconnect()
+            }
+            // 2) some servers refuse HEAD: ask for one byte and read Content-Range
+            if (len <= 0) {
+                runCatching {
+                    val c = open("GET") ?: return@runCatching
+                    c.setRequestProperty("Range", "bytes=0-0")
+                    android.util.Log.i("AOMDL", "size-range code=${c.responseCode} len=${c.contentLengthLong} cr=${c.getHeaderField("Content-Range")} url=$target")
+                    if (c.responseCode in 200..299) {
+                        val cr = c.getHeaderField("Content-Range")
+                        val total = cr?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                        len = total ?: c.contentLengthLong
+                    }
+                    c.disconnect()
+                }
+            }
+            android.util.Log.i("AOMDL", "size-final raw=${item.url} len=$len")
+            if (len > 0) runOnUiThread {
+                val tv = mediaRowViews[item.url]?.get(2) as? TextView
+                android.util.Log.i("AOMDL", "size-ui raw=${item.url} view=${tv != null}")
+                tv?.text = humanSize(len)
+            }
+        }.start()
+    }
+
+    private fun startOne(item: MediaItem) = startMany(listOf(item))
+
+    private fun startMany(items: List<MediaItem>) {
+        if (items.isEmpty()) return
+        maybeAskNotif()
+        if (items.size == 1 && items[0].url.contains(".m3u8") &&
+            (mediaQuality[items[0].url] ?: getString(R.string.best_available)) == getString(R.string.best_available)) {
+            closeMediaSheet()
+            chooseQuality(items[0])
+            return
+        }
+        items.forEach { item ->
+            val q = mediaQuality[item.url] ?: "auto"
+            val quality = if (q == getString(R.string.best_available)) "auto" else q
+            val target = resolveUrl(item.url)
+            val task = if (target.contains(".m3u8")) {
+                Downloads.add(target, DlKind.HLS, fileNameFor(target, null, null), quality, tab().web.url)
+            } else {
+                Downloads.add(target, DlKind.DIRECT, fileNameFor(target, null, null), "auto", tab().web.url)
+            }
+            mediaTaskIds[item.url] = task.id
+        }
+        toast(getString(R.string.download_started_n, items.size))
+        tickProgress()
+    }
+
+    /** Updates row progress and the sheet's total progress while downloads run. */
+    private fun tickProgress() {
+        mediaTicker?.let { sheetHandler.removeCallbacks(it) }
+        val tick = object : Runnable {
+            override fun run() {
+                var active = 0
+                var sum = 0
+                var counted = 0
+                mediaTaskIds.forEach { (url, id) ->
+                    val task = Downloads.all().firstOrNull { it.id == id } ?: return@forEach
+                    val views = mediaRowViews[url] ?: return@forEach
+                    val bar = views[5] as ProgressBar
+                    val pct = views[6] as TextView
+                    val chip = views[3]
+                    val btn = views[4]
+                    val done = views[7] as TextView
+                    val p = if (task.total > 0) (task.done * 100 / task.total).toInt()
+                            else if (task.segTotal > 0) (task.segDone * 100 / task.segTotal) else 0
+                    chip.visibility = View.GONE
+                    btn.visibility = View.GONE
+                    bar.visibility = View.VISIBLE
+                    pct.visibility = View.VISIBLE
+                    bar.progress = p
+                    pct.text = when (task.status) {
+                        DlStatus.DONE -> getString(R.string.done_short)
+                        DlStatus.FAILED -> getString(R.string.status_failed) + (task.error ?: "")
+                        DlStatus.PAUSED -> getString(R.string.status_paused) + pctText(p)
+                        else -> getString(R.string.downloading_pct, pctText(p))
+                    }
+                    if (task.status == DlStatus.DONE) {
+                        bar.visibility = View.GONE
+                        pct.visibility = View.GONE
+                        done.visibility = View.VISIBLE
+                    }
+                    if (task.status == DlStatus.RUNNING || task.status == DlStatus.QUEUED) active++
+                    sum += p
+                    counted++
+                }
+                mediaButton?.let { b ->
+                    if (counted > 0) {
+                        b.text = if (active > 0) getString(R.string.downloading_pct, pctText(sum / counted))
+                                else getString(R.string.download_n, cleanMedia().size)
+                    }
+                }
+                if (active > 0) sheetHandler.postDelayed(this, 700)
+            }
+        }
+        mediaTicker = tick
+        sheetHandler.postDelayed(tick, 500)
     }
 
     private fun chooseQuality(item: MediaItem) {
-        if (!item.url.contains(".m3u8")) {
-            val opts = arrayOf("الجودة الأصلية", "صوت فقط (M4A)")
+        val src = resolveUrl(item.url)
+        if (!src.contains(".m3u8")) {
+            val opts = arrayOf(getString(R.string.quality_original), getString(R.string.quality_audio))
             AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                 .setItems(opts) { _, i ->
                     if (i == 0) downloadDirect(item) else {
-                        Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                        Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                         toast(getString(R.string.downloads_started))
                     }
                 }.show()
             return
         }
-        toast("بقرا جودات الفيديو…")
+        toast(getString(R.string.reading_qualities))
         Thread {
-            val variants = runCatching { Downloads.parseMaster(item.url) }.getOrDefault(emptyList())
+            val variants = runCatching { Downloads.parseMaster(src) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (variants.isEmpty()) {
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(arrayOf("أفضل جودة متاحة", "صوت فقط")) { _, i ->
+                        .setItems(arrayOf(getString(R.string.best_quality), getString(R.string.audio_only))) { _, i ->
                             val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
-                            Downloads.add(item.url, kind, nameFor(item, kind), "auto")
+                            Downloads.add(src, kind, nameFor(item, kind), "auto")
                             toast(getString(R.string.downloads_started))
                         }.show()
                 } else {
                     AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
                         .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
-                            Downloads.add(item.url, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
+                            Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
                         }
-                        .setNegativeButton("صوت فقط") { _, _ ->
-                            Downloads.add(item.url, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                        .setNegativeButton(getString(R.string.audio_only)) { _, _ ->
+                            Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
                         }
                         .show()
                 }
             }
         }.start()
+    }
+
+    private val fileExt = Regex("\\.(apk|zip|pdf|mp4|mkv|webm|m3u8|mp3|m4a|aac|ogg|opus|jpg|jpeg|png|gif|webp|svg|epub|rar|7z|doc|docx|xls|xlsx|ppt|pptx|txt|csv|json|iso|exe|dmg|torrent)(\\?|$)", RegexOption.IGNORE_CASE)
+
+    private fun looksLikeFile(url: String): Boolean = fileExt.containsMatchIn(url.substringBefore('#'))
+
+    private fun kindOfFile(url: String): String {
+        val u = url.lowercase()
+        return when {
+            Regex("\\.(mp3|m4a|aac|ogg|opus)(\\?|$)").containsMatchIn(u) -> "audio"
+            Regex("\\.(mp4|mkv|webm|m3u8)(\\?|$)").containsMatchIn(u) -> "video"
+            Regex("\\.(jpg|jpeg|png|gif|webp|svg)(\\?|$)").containsMatchIn(u) -> "image"
+            else -> "file"
+        }
+    }
+
+    /** A page that is itself a file (…/app.apk, …/clip.mp4): show the media button for it. */
+    private fun startFileDownload(rawUrl: String, cd: String?, mime: String?) {
+        maybeAskNotif()
+        val url = resolveUrl(rawUrl)
+        val name = fileNameFor(url, cd, mime)
+        Downloads.add(url, DlKind.DIRECT, name, "auto", tab().web.url)
+        toast(getString(R.string.downloads_started) + " · " + name)
+    }
+
+    /**
+     * Pages that answer with a file (video, pdf, octet-stream, attachment) never reach the
+     * DownloadListener, because the WebView renders them. Ask the server with HEAD and, when the
+     * answer is a download, stop the page and take it through the download queue instead.
+     */
+    private fun maybeHeadDownload(view: WebView, url: String) {
+        if (!url.startsWith("http") || url.contains("start.html") || looksLikeFile(url)) return
+        Thread {
+            var dl = false
+            var mime: String? = null
+            var cd: String? = null
+            runCatching {
+                val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "HEAD"
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.instanceFollowRedirects = true
+                Downloads.defaultUa?.let { conn.setRequestProperty("User-Agent", it) }
+                android.webkit.CookieManager.getInstance().getCookie(url)?.let { conn.setRequestProperty("Cookie", it) }
+                val code = conn.responseCode
+                if (code in 200..399) {
+                    val m = conn.contentType?.substringBefore(';')?.trim()?.lowercase() ?: ""
+                    mime = m
+                    cd = conn.getHeaderField("Content-Disposition")
+                    val attach = cd?.lowercase()?.contains("attachment") == true
+                    val displayable = m.isEmpty() || m.startsWith("text/") || m.startsWith("image/") ||
+                        m.startsWith("application/xhtml") || m.startsWith("application/json") ||
+                        m.startsWith("application/xml")
+                    dl = attach || (!displayable && (m.startsWith("application/") || m.startsWith("video/") ||
+                        m.startsWith("audio/") || m.startsWith("font/") || m.startsWith("multipart/")))
+                }
+            }
+            if (!dl) return@Thread
+            runOnUiThread {
+                if (view.url != url) return@runOnUiThread
+                view.stopLoading()
+                startFileDownload(url, cd, mime)
+            }
+        }.start()
+    }
+
+    private val rescanHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var rescanPending = false
+
+    /** Late DOM changes (viewers, preview pages) need another scan after the page settles. */
+    private fun rescanMedia(view: WebView) {
+        rescanHandler.postDelayed({ runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) } }, 1200)
+        rescanHandler.postDelayed({ runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) } }, 3500)
+    }
+
+    private fun scheduleRescan(view: WebView) {
+        if (rescanPending) return
+        rescanPending = true
+        rescanHandler.postDelayed({
+            rescanPending = false
+            runCatching { view.evaluateJavascript("try{window.__aomScan&&window.__aomScan()}catch(e){}", null) }
+        }, 1500)
+    }
+
+    private fun sniffDirectFile(url: String) {
+        if (url.startsWith("file://") || url.contains("start.html")) return
+        if (!looksLikeFile(url)) return
+        if (media.any { it.url == url }) return
+        val name = Uri.parse(url).lastPathSegment?.substringBefore("?") ?: url
+        media = listOf(MediaItem(kindOfFile(url), url, name, 0))
+        fabWanted = true
+        fab.animate().alpha(1f).setDuration(160).start()
+        syncFab()
+    }
+
+    /** File name from Content-Disposition, else from the URL; keeps the extension. */
+    private fun fileNameFor(url: String, contentDisposition: String?, mime: String?): String {
+        var name = ""
+        if (!contentDisposition.isNullOrBlank()) {
+            val star = Regex("filename\\*\\s*=\\s*UTF-8''([^;]+)", RegexOption.IGNORE_CASE).find(contentDisposition)
+            val plain = Regex("filename\\s*=\\s*\"?([^\";]+)\"?", RegexOption.IGNORE_CASE).find(contentDisposition)
+            name = (star?.groupValues?.getOrNull(1) ?: plain?.groupValues?.getOrNull(1) ?: "").trim()
+            runCatching { name = java.net.URLDecoder.decode(name, "UTF-8") }
+        }
+        if (name.isEmpty()) {
+            name = Uri.parse(url).lastPathSegment?.substringBefore("?") ?: "download"
+        }
+        name = stripScheme(name)
+        name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
+        if (name.isEmpty()) name = "download"
+        if (!name.contains(".")) {
+            val ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime ?: "")
+            if (!ext.isNullOrEmpty()) name = name + "." + ext
+        }
+        return name.take(80)
     }
 
     private fun nameFor(item: MediaItem, kind: DlKind): String {
@@ -793,7 +1800,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadDirect(item: MediaItem) {
-        Downloads.add(item.url, DlKind.DIRECT, nameFor(item, DlKind.DIRECT), "auto")
+        maybeAskNotif()
+        Downloads.add(item.url, DlKind.DIRECT, fileNameFor(item.url, null, null), "auto", tab().web.url)
         toast(getString(R.string.downloads_started))
     }
 
@@ -806,7 +1814,9 @@ class MainActivity : AppCompatActivity() {
             val list = MediaSniffer.parse(json)
             runOnUiThread {
                 media = list
-                fab.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+                fabWanted = list.isNotEmpty()
+                fab.animate().alpha(if (fabWanted) 1f else 0f).setDuration(160).start()
+                syncFab()
             }
         }
 
@@ -817,7 +1827,7 @@ class MainActivity : AppCompatActivity() {
                 val title = o.optString("title", "")
                 val html = o.optString("html", "")
                 runOnUiThread {
-                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity))
+                    val page = Reader.page(title, html, Pal.night(this@MainActivity), Prefs.font(this@MainActivity), getString(R.string.reader))
                     tab().web.loadDataWithBaseURL(tab().web.url, page, "text/html", "utf-8", null)
                 }
             }
@@ -859,14 +1869,35 @@ class MainActivity : AppCompatActivity() {
         fun openSettings() {
             runOnUiThread { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }
+
+        @JavascriptInterface
+        fun openStats() {
+            runOnUiThread { startActivity(Intent(this@MainActivity, StatsActivity::class.java)) }
+        }
+
+        @JavascriptInterface
+        fun toggleTheme() {
+            runOnUiThread {
+                val next = if (Pal.night(this@MainActivity)) "light" else "dark"
+                Prefs.setTheme(this@MainActivity, next)
+                AomdwnApp.applyTheme(next)
+                recreate()
+            }
+        }
+
+        @JavascriptInterface
+        fun refresh() {
+            runOnUiThread { renderHome() }
+        }
     }
 
     private fun startData(): String {
         val o = JSONObject()
         o.put("blocked", AdBlocker.count())
         val total = Stats.blockedTotal(this)
-        val saved = Stats.human(Stats.savedBytes(this))
-        o.put("savedLabel", "$total إعلان اتمنع · حوالي $saved موفّرة")
+        val saved = if (Prefs.lang(this) == "ar") Stats.humanAr(this, Stats.savedBytes(this))
+                    else Stats.human(Stats.savedBytes(this))
+        o.put("savedLabel", getString(R.string.stats_saved_line, total, saved))
 
         val recent = JSONArray()
         val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
@@ -882,47 +1913,288 @@ class MainActivity : AppCompatActivity() {
             val day = dayFmt.format(java.util.Date(item.third))
             row.put("time", when (day) {
                 today -> fmt.format(java.util.Date(item.third))
-                yesterday -> "أمس"
+                yesterday -> getString(R.string.yesterday)
                 else -> day.substring(5)
             })
             recent.put(row)
         }
         o.put("recent", recent)
-        o.put("shortcuts", JSONArray(shortcutsJson()))
+        val scArr = JSONArray()
+        runCatching {
+            val src = JSONArray(shortcutsJson())
+            for (i in 0 until src.length()) {
+                val it = src.getJSONObject(i)
+                val url = it.optString("url")
+                val host = Favicons.hostOf(url)
+                it.put("host", host)
+                it.put("icon", Favicons.bundled(this, host) ?: Favicons.dataUri(this, host) ?: "")
+                scArr.put(it)
+            }
+        }
+        o.put("shortcuts", scArr)
+        o.put("theme", if (Pal.night(this)) "dark" else "light")
         return o.toString()
+    }
+
+    /** The default shortcut list changed once (social sites, no GitHub/Wikipedia/Ko-fi). */
+    private fun migrateShortcuts() {
+        val sp = getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE)
+        if (sp.getInt("shortcuts_ver", 1) >= SHORTCUTS_VERSION) return
+        sp.edit().putString("shortcuts", DEFAULT_SHORTCUTS).putInt("shortcuts_ver", SHORTCUTS_VERSION).apply()
+    }
+
+    /** Downloads missing shortcut icons once, then redraws the home page. */
+    private fun prefetchIcons() {
+        Thread {
+            var changed = false
+            runCatching {
+                val arr = JSONArray(shortcutsJson())
+                for (i in 0 until arr.length()) {
+                    val host = Favicons.hostOf(arr.getJSONObject(i).optString("url"))
+                    val needsNetwork = host.isNotEmpty() &&
+                        Favicons.bundled(this, host) == null &&
+                        Favicons.dataUri(this, host) == null
+                    if (needsNetwork && Favicons.fetch(this, host)) changed = true
+                }
+            }
+            if (changed) runOnUiThread { renderHome() }
+        }.start()
+    }
+
+    /** Re-renders the start page in place (used after icons arrive or a shortcut is added). */
+    private fun renderHome() {
+        val t = tabs.getOrNull(current) ?: return
+        if (!isHome(t)) return
+        t.web.evaluateJavascript("(function(){try{render(JSON.parse(AOMDWN.data()))}catch(e){}})()", null)
     }
 
     private fun shortcutsJson(): String =
         getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE)
             .getString("shortcuts", DEFAULT_SHORTCUTS) ?: DEFAULT_SHORTCUTS
 
+    private var shortcutDialog: View? = null
+
+    private fun closeShortcutDialog() {
+        (shortcutDialog?.parent as? android.view.ViewGroup)?.removeView(shortcutDialog)
+        shortcutDialog = null
+    }
+
+    /** Add-shortcut dialog, built to the design: rounded card, labels, live icon preview, two buttons. */
     private fun showAddShortcut() {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(16), dp(8), dp(16), dp(8))
-        val nameIn = EditText(this)
-        nameIn.hint = "الاسم"
-        val urlIn = EditText(this)
-        urlIn.hint = "https://example.com"
-        urlIn.inputType = InputType.TYPE_TEXT_VARIATION_URI
-        box.addView(nameIn)
-        box.addView(urlIn)
-        AlertDialog.Builder(this).setTitle("اختصار جديد").setView(box)
-            .setPositiveButton("إضافة") { _, _ ->
-                val url = urlIn.text.toString().trim()
-                if (url.isNotEmpty()) {
-                    val label = nameIn.text.toString().trim().ifEmpty { hostOf(url).take(2).uppercase() }
+        closeShortcutDialog()
+
+        val overlay = FrameLayout(this)
+        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.isClickable = true
+        overlay.setOnClickListener { closeShortcutDialog() }
+
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        card.background = roundedBg(Pal.surface(this), dp(24).toFloat(), Pal.line(this), dp(1))
+        card.setPadding(dp(20), dp(20), dp(20), dp(20))
+        card.isClickable = true
+        val clp = FrameLayout.LayoutParams(-1, -2)
+        clp.gravity = Gravity.CENTER
+        clp.setMargins(dp(24), 0, dp(24), 0)
+        overlay.addView(card, clp)
+
+        val title = TextView(this)
+        title.text = getString(R.string.add_shortcut_title)
+        title.setTextColor(Pal.text(this))
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        title.setTypeface(null, android.graphics.Typeface.BOLD)
+        card.addView(title)
+
+        // icon preview
+        val previewBox = FrameLayout(this)
+        val preview = ImageView(this)
+        preview.scaleType = ImageView.ScaleType.CENTER_CROP
+        previewBox.addView(preview, FrameLayout.LayoutParams(-1, -1))
+        val previewLetter = TextView(this)
+        previewLetter.gravity = Gravity.CENTER
+        previewLetter.setTextColor(Color.WHITE)
+        previewLetter.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        previewLetter.setTypeface(null, android.graphics.Typeface.BOLD)
+        previewBox.addView(previewLetter, FrameLayout.LayoutParams(-1, -1))
+        val previewSpinner = ProgressBar(this)
+        previewSpinner.visibility = View.GONE
+        previewBox.addView(previewSpinner, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        previewBox.background = roundedBg(withAlpha(Pal.accent(this), 0.14f), dp(16).toFloat(),
+            withAlpha(Pal.accent(this), 0.35f), dp(1))
+        val plp = LinearLayout.LayoutParams(dp(56), dp(56))
+        plp.setMargins(0, dp(14), 0, dp(4))
+        card.addView(previewBox, plp)
+
+        fun paintPreview(host: String) {
+            val letter = if (host.isEmpty()) "+" else host.take(1).uppercase()
+            previewLetter.text = letter
+            previewLetter.visibility = if (preview.drawable == null) View.VISIBLE else View.GONE
+            previewBox.background = roundedBg(withAlpha(Pal.accent(this), 0.14f), dp(16).toFloat(),
+                withAlpha(Pal.accent(this), 0.35f), dp(1))
+        }
+        paintPreview("")
+
+        fun label(text: String): TextView {
+            val t = TextView(this)
+            t.text = text
+            t.setTextColor(Pal.muted(this))
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            t.setTypeface(null, android.graphics.Typeface.BOLD)
+            t.setPadding(dp(2), dp(12), dp(2), dp(6))
+            return t
+        }
+
+        fun input(hint: String, ltr: Boolean): EditText {
+            val e = EditText(this)
+            e.hint = hint
+            e.setTextColor(Pal.text(this))
+            e.setHintTextColor(Pal.muted(this))
+            e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            e.isSingleLine = true
+            e.setPadding(dp(12), dp(10), dp(12), dp(10))
+            e.background = roundedBg(Pal.bg(this), dp(12).toFloat(), Pal.line(this), dp(1))
+            if (ltr) {
+                e.textDirection = View.TEXT_DIRECTION_LTR
+                e.textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                e.inputType = InputType.TYPE_TEXT_VARIATION_URI
+            }
+            return e
+        }
+
+        card.addView(label(getString(R.string.site_name_label)))
+        val nameIn = input(getString(R.string.name_placeholder), false)
+        card.addView(nameIn, LinearLayout.LayoutParams(-1, -2))
+
+        card.addView(label(getString(R.string.url_label)))
+        val urlIn = input("https://example.com", true)
+        card.addView(urlIn, LinearLayout.LayoutParams(-1, -2))
+
+        // buttons
+        val buttons = LinearLayout(this)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        val blp = LinearLayout.LayoutParams(-1, -2)
+        blp.setMargins(0, dp(18), 0, 0)
+        card.addView(buttons, blp)
+
+        val addBtn = TextView(this)
+        addBtn.text = getString(R.string.add)
+        addBtn.gravity = Gravity.CENTER
+        addBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        addBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        val cancelBtn = TextView(this)
+        cancelBtn.text = getString(R.string.cancel)
+        cancelBtn.gravity = Gravity.CENTER
+        cancelBtn.setTextColor(Pal.text(this))
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+        cancelBtn.setTypeface(null, android.graphics.Typeface.BOLD)
+        cancelBtn.background = roundedBg(Pal.surface(this), dp(12).toFloat(), Pal.line(this), dp(1))
+        cancelBtn.setOnClickListener { closeShortcutDialog() }
+
+        fun paintAdd(enabled: Boolean) {
+            addBtn.isEnabled = enabled
+            addBtn.setTextColor(Color.WHITE)
+            addBtn.background = roundedBg(
+                if (enabled) Pal.accent(this) else withAlpha(Pal.accent(this), 0.35f),
+                dp(12).toFloat(), null, 0)
+        }
+        paintAdd(false)
+
+        val lp1 = LinearLayout.LayoutParams(0, dp(44), 1f)
+        lp1.setMargins(0, 0, dp(8), 0)
+        buttons.addView(addBtn, lp1)
+        buttons.addView(cancelBtn, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        // live icon preview + button state
+        val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        var pending: Runnable? = null
+        fun refreshPreview() {
+            val raw = urlIn.text.toString().trim()
+            val host = Favicons.hostOf(if (raw.startsWith("http")) raw else "https://$raw")
+            paintAdd(nameIn.text.toString().trim().isNotEmpty() && raw.isNotEmpty() && host.contains("."))
+            if (host.isEmpty() || !host.contains(".")) {
+                preview.setImageDrawable(null)
+                previewLetter.text = "+"
+                previewLetter.visibility = View.VISIBLE
+                previewSpinner.visibility = View.GONE
+                return
+            }
+            val bundled = Favicons.bundled(this, host)
+            val cached = Favicons.bitmap(this, host)
+            when {
+                bundled != null -> {
                     runCatching {
-                        val arr = JSONArray(shortcutsJson())
-                        arr.put(JSONObject().put("label", label).put("name", label).put("url", url))
-                        getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
-                            .putString("shortcuts", arr.toString()).apply()
-                        tab().web.loadUrl(START)
+                        val bytes = android.util.Base64.decode(bundled.substringAfter("base64,"), android.util.Base64.DEFAULT)
+                        preview.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
                     }
+                    previewLetter.visibility = View.GONE
+                    previewSpinner.visibility = View.GONE
+                }
+                cached != null -> {
+                    preview.setImageBitmap(cached)
+                    previewLetter.visibility = View.GONE
+                    previewSpinner.visibility = View.GONE
+                }
+                else -> {
+                    preview.setImageDrawable(null)
+                    previewLetter.text = host.take(1).uppercase()
+                    previewLetter.visibility = View.VISIBLE
+                    previewSpinner.visibility = View.VISIBLE
+                    Thread {
+                        val ok = Favicons.fetch(this, host)
+                        val bmp = if (ok) Favicons.bitmap(this, host) else null
+                        runOnUiThread {
+                            previewSpinner.visibility = View.GONE
+                            if (bmp != null) {
+                                preview.setImageBitmap(bmp)
+                                previewLetter.visibility = View.GONE
+                            }
+                        }
+                    }.start()
                 }
             }
-            .setNegativeButton(getString(R.string.close), null)
-            .show()
+        }
+
+        val watcher = object : android.text.TextWatcher {
+            override fun afterTextChanged(s: android.text.Editable?) {
+                pending?.let { handler.removeCallbacks(it) }
+                val r = Runnable { refreshPreview() }
+                pending = r
+                handler.postDelayed(r, 450)
+            }
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+        }
+        urlIn.addTextChangedListener(watcher)
+        nameIn.addTextChangedListener(watcher)
+
+        addBtn.setOnClickListener {
+            val raw = urlIn.text.toString().trim()
+            if (raw.isEmpty()) return@setOnClickListener
+            val url = if (raw.startsWith("http")) raw else "https://$raw"
+            val name = nameIn.text.toString().trim().ifEmpty { Favicons.hostOf(url) }
+            val label2 = Favicons.hostOf(url).take(2).uppercase()
+            runCatching {
+                val arr = JSONArray(shortcutsJson())
+                arr.put(JSONObject().put("label", label2).put("name", name).put("url", url))
+                getSharedPreferences("aomdwn_prefs", Context.MODE_PRIVATE).edit()
+                    .putString("shortcuts", arr.toString()).apply()
+            }
+            val host = Favicons.hostOf(url)
+            Thread {
+                Favicons.fetch(this, host)
+                runOnUiThread { renderHome() }
+            }.start()
+            renderHome()
+            closeShortcutDialog()
+        }
+
+        shortcutDialog = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        card.scaleX = 0.92f
+        card.scaleY = 0.92f
+        card.alpha = 0f
+        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start()
+        nameIn.requestFocus()
     }
 
     override fun onBackPressed() {
@@ -942,12 +2214,13 @@ class MainActivity : AppCompatActivity() {
         const val START = "file:///android_asset/start.html"
         const val DEFAULT_SHORTCUTS = """[
           {"label":"YT","name":"يوتيوب","url":"https://m.youtube.com"},
-          {"label":"GH","name":"جيت هب","url":"https://github.com"},
-          {"label":"KN","name":"كون","url":"https://kone.app"},
-          {"label":"TG","name":"تليجرام","url":"https://web.telegram.org"},
           {"label":"FB","name":"فيسبوك","url":"https://m.facebook.com"},
-          {"label":"W","name":"ويكيبيديا","url":"https://ar.m.wikipedia.org"},
-          {"label":"X","name":"إكس","url":"https://x.com"}
+          {"label":"IG","name":"إنستجرام","url":"https://www.instagram.com"},
+          {"label":"X","name":"إكس","url":"https://x.com"},
+          {"label":"TG","name":"تليجرام","url":"https://web.telegram.org"},
+          {"label":"TT","name":"تيك توك","url":"https://www.tiktok.com"},
+          {"label":"WA","name":"واتساب","url":"https://web.whatsapp.com"}
         ]"""
+        const val SHORTCUTS_VERSION = 2
     }
 }
