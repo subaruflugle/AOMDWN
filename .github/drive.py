@@ -1,6 +1,6 @@
 import os, subprocess, time
 OUT="shots"; os.makedirs(OUT, exist_ok=True)
-APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.10/AOMDWN-1.4.10.apk"
+APK="https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.11/AOMDWN-1.4.11.apk"
 PKG="com.aomdwn.browser"
 
 def sh(*a, t=90):
@@ -48,36 +48,38 @@ openurl("https://en.wikipedia.org/wiki/Big_Buck_Bunny", 14); shot("01-wiki")
 tap(64,1962,"fab-wiki"); time.sleep(5); shot("02-sheet")
 time.sleep(7); shot("03-sheet-sizes")
 dumplog("sizes")
-tap(108,1205,"row-circle-jpg"); time.sleep(2); shot("04-dl-a")
-for i in range(1,9):
-    time.sleep(1.2); shot("05-progress-%02d"%i)
-tree("after-dl")
-act("DownloadsActivity", 5); shot("06-downloads"); tree("dl-screen")
-dumplog("after-dl")
-print("PREFS", sh("shell","cat","/data/data/com.aomdwn.browser/shared_prefs/aomdwn_dl.xml").stdout.replace("\n"," ")[:1200], flush=True)
+
+# (a) filter "images 1" then the big button -> one item only
+tap(685,987,"filter-images"); time.sleep(3); shot("04-filter-images")
+tap(625,2167,"download-1"); time.sleep(4); shot("05-dl-one")
+act("DownloadsActivity", 5); shot("06-downloads-one"); tree("one")
 sh("shell","input","keyevent","4"); time.sleep(2)
 
-# item 4: a slow download big enough to catch the middle of it
-sh("emu","network","speed","edge"); time.sleep(2)
-sh("shell","am","start","-a","android.intent.action.VIEW","-d",APK,"-n",PKG+"/.MainActivity"); time.sleep(2)
-act("DownloadsActivity", 2); shot("07-apk-start")
-for i in range(1,11):
-    time.sleep(1.0); shot("08-apk-progress-%02d"%i)
-sh("emu","network","speed","full"); time.sleep(10)
-act("DownloadsActivity", 4); shot("09-apk-done"); tree("apk")
-dumplog("apk")
-sh("shell","input","keyevent","4"); time.sleep(2)
-
-# item 8: tabs, keyboard closed, bar at y=2167
-openurl("https://en.wikipedia.org/wiki/Cat", 12); shot("10-tabs-before")
-tap(324,2167,"tabs"); time.sleep(3); shot("11-tabs")
-sh("shell","input","keyevent","4"); time.sleep(2)
-
-# item 7: shortcut dialog, home first
+# (b) back to all, download both, watch the video row move
 sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(5)
-tap(541,2167,"home"); time.sleep(4); shot("12-home")
-tap(161,1235,"add-tile"); time.sleep(4); shot("13-dialog")
+tap(64,1962,"fab-again"); time.sleep(5)
+tap(963,987,"filter-all"); time.sleep(3); shot("07-filter-all")
+sh("emu","network","speed","edge"); time.sleep(2)
+tap(625,2167,"download-2"); time.sleep(3); shot("08-dl-two-a")
+act("DownloadsActivity", 2); shot("09-dl-two-b")
+for i in range(1,11):
+    time.sleep(1.2); shot("10-progress-%02d"%i)
+dumplog("multi")
+tree("multi")
+sh("emu","network","speed","full")
+sh("shell","input","keyevent","4"); time.sleep(2)
+sh("shell","am","force-stop",PKG); time.sleep(2)
+
+# (c) tabs
+openurl("https://en.wikipedia.org/wiki/Cat", 12); shot("11-tabs-before")
+tap(324,2167,"tabs"); time.sleep(3); shot("12-tabs")
+sh("shell","input","keyevent","4"); time.sleep(2)
+
+# (d) shortcut dialog from home
+sh("shell","am","start","-n",PKG+"/.MainActivity"); time.sleep(5)
+tap(541,2167,"home"); time.sleep(4); shot("13-home")
+tap(161,1235,"add-tile"); time.sleep(4); shot("14-dialog")
 tap(541,751,"name-field"); time.sleep(1); sh("shell","input","text","Wikipedia"); time.sleep(2)
-tap(541,943,"url-field"); time.sleep(1); sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(6)
-shot("14-dialog-typed")
-tap(731,1099,"dialog-add"); time.sleep(6); shot("15-grid")
+tap(541,943,"url-field"); time.sleep(1); sh("shell","input","text","https://ar.wikipedia.org"); time.sleep(7)
+shot("15-dialog-typed")
+tap(731,1099,"dialog-add"); time.sleep(6); shot("16-grid")

@@ -20,7 +20,7 @@ jobs:
       - name: Take the released APK
         run: |
           mkdir -p out
-          curl -sSLf -o out/AOMDWN.apk https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.10/AOMDWN-1.4.10.apk
+          curl -sSLf -o out/AOMDWN.apk https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.11/AOMDWN-1.4.11.apk
           sha256sum out/AOMDWN.apk
           ls -l out
 
