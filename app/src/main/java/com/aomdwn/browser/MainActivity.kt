@@ -181,6 +181,7 @@ class MainActivity : BaseActivity() {
         fab.setColorFilter(Color.parseColor("#FFFFFF"))
         fab.setPadding(dp(15), dp(15), dp(15), dp(15))
         fab.visibility = View.GONE
+        fab.contentDescription = "fab-download"
         fab.setOnClickListener { showMediaSheet() }
         fab.animate().alpha(0f).setDuration(0).start()
         val fabLp = FrameLayout.LayoutParams(dp(58), dp(58))
@@ -467,7 +468,7 @@ class MainActivity : BaseActivity() {
                 toast(getString(R.string.downloads_started) + " · " + name)
             }
         }
-        web.addJavascriptInterface(Bridge(), "AOMDWN")
+        web.addJavascriptInterface(Bridge(web), "AOMDWN")
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (Prefs.adblock(this@MainActivity) && AdBlocker.shouldBlock(request.url.toString())) {
@@ -486,6 +487,14 @@ class MainActivity : BaseActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
+                // The previous page's finds belong to the previous page: start clean, so the
+                // floating button is gone until this page proves it has something to download.
+                if (view === tab().web) {
+                    media = emptyList()
+                    fabWanted = false
+                    fab.alpha = 0f
+                    syncFab()
+                }
                 lastLoadHost = hostOf(url)
                 lastLoadAt = System.currentTimeMillis()
                 maybeHeadDownload(view, url)
@@ -1885,11 +1894,13 @@ class MainActivity : BaseActivity() {
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     // ---------------- JS bridge ----------------
-    inner class Bridge {
+    inner class Bridge(private val from: WebView? = null) {
         @JavascriptInterface
         fun onMedia(json: String) {
             val list = MediaSniffer.parse(json)
             runOnUiThread {
+                // A background tab must never decide what the current page's button shows.
+                if (from != null && from !== tab().web) return@runOnUiThread
                 media = list
                 fabWanted = list.isNotEmpty()
                 fab.animate().alpha(if (fabWanted) 1f else 0f).setDuration(160).start()

@@ -303,4 +303,20 @@ if tap_text("تحديث التطبيق"):
             time.sleep(4); shot("28-unknown-sources"); back(); time.sleep(4)
             shot("29-installer")
         print("INSTALLER-VISIBLE", "packageinstaller" in dump().lower(), flush=True)
+# ---------------------------------------------------------------- the floating button only when there is something
+def has_fab():
+    return any(n["desc"] == "fab-download" for n in nodes(dump()))
+
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://example.com", "-n", PKG + "/.MainActivity")
+time.sleep(12); dismiss_anr()
+print("FAB-PLAIN-PAGE", has_fab(), flush=True)
+shot("30-plain-page")
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://en.wikipedia.org/wiki/Cat", "-n", PKG + "/.MainActivity")
+time.sleep(15); dismiss_anr()
+print("FAB-MEDIA-PAGE", has_fab(), flush=True)
+shot("31-media-page")
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://example.com", "-n", PKG + "/.MainActivity")
+time.sleep(12); dismiss_anr()
+print("FAB-BACK-TO-PLAIN", has_fab(), flush=True)
+shot("32-back-to-plain")
 print("DONE", flush=True)
