@@ -293,7 +293,7 @@ shot("21-tabs")
 # ---------------------------------------------------------------- downloads: share and delete on a row
 sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(4)
 sh("shell", "am", "start", "-a", "android.intent.action.VIEW",
-   "-d", "https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.12/AOMDWN-1.4.12.apk",
+   "-d", "https://aomdwn.pages.dev/api/apk",
    "-n", PKG + "/.MainActivity")
 time.sleep(25)
 sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(4)
@@ -317,15 +317,11 @@ if tap_text("تحديث التطبيق"):
     ok = wait_for(lambda: "تحديث متاح" in dump(), 25)
     print("OFFER", ok, flush=True)
     shot("25-update-offer")
-    if ok and tap_exact("تنزيل"):
-        time.sleep(3); shot("26-update-progress")
-        time.sleep(30); shot("27-update-after-download")
-        x = dump()
-        print("AFTER-DL permission-dialog", "السماح" in x, "installer", "packageinstaller" in x.lower(), flush=True)
-        if tap_exact("السماح"):
-            time.sleep(4); shot("28-unknown-sources"); back(); time.sleep(4)
-            shot("29-installer")
-        print("INSTALLER-VISIBLE", "packageinstaller" in dump().lower(), flush=True)
+    # the dialog offers the site now, not an in-app download
+    if ok and tap_exact("من الموقع"):
+        time.sleep(10); shot("26-site-opened")
+        print("SITE-OPENED", "aomdwn.pages.dev" in dump().lower(), flush=True)
+        time.sleep(6); shot("27-site-settled")
 # ---------------------------------------------------------------- the floating button only when there is something
 def has_fab():
     return any(n["desc"] == "fab-download" for n in nodes(dump()))
