@@ -14,7 +14,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * The in-app updater. It asks GitHub for the newest release of AOMDWN, compares it with the version
+ * The in-app updater. It asks the AOMDWN site for the newest build, compares it with the version
  * that is installed, downloads the APK inside the app with the progress on screen, and hands it to
  * the package installer. Nothing installs silently: the installer screen always appears, and Android
  * asks for "install unknown apps" the first time, which the app requests at that moment.
