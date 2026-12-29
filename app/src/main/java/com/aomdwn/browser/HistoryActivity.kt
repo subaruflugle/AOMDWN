@@ -31,19 +31,19 @@ class HistoryActivity : BaseActivity() {
         col.setBackgroundColor(Pal.bg(this))
         col.setPadding(dp(10), dp(10), dp(10), 0)
 
-        val head = TextView(this)
-        head.text = getString(R.string.history)
-        head.setTextColor(Pal.text(this))
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-        head.setPadding(dp(6), dp(6), dp(6), dp(10))
-        col.addView(head)
+        col.addView(Ui.header(this, getString(R.string.history), getString(R.string.back)) { finish() })
 
         val search = EditText(this)
         search.hint = getString(R.string.search_history)
         search.setTextColor(Pal.text(this))
         search.setHintTextColor(Pal.muted(this))
-        search.setBackgroundColor(Pal.surface(this))
-        search.setPadding(dp(12), dp(10), dp(12), dp(10))
+        search.setBackground(android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = dp(14).toFloat()
+            setColor(Pal.surface(this@HistoryActivity))
+            setStroke(dp(1), Pal.line(this@HistoryActivity))
+        })
+        search.setPadding(dp(14), dp(11), dp(14), dp(11))
         col.addView(search)
 
         val clear = TextView(this)
@@ -58,6 +58,8 @@ class HistoryActivity : BaseActivity() {
         col.addView(clear)
 
         list = ListView(this)
+        list.divider = null
+        list.dividerHeight = 0
         col.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(col)
 
@@ -82,9 +84,11 @@ class HistoryActivity : BaseActivity() {
             override fun getItem(p: Int) = items[p]
             override fun getItemId(p: Int) = items[p].first
             override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
-                val row = LinearLayout(this@HistoryActivity)
-                row.orientation = LinearLayout.VERTICAL
-                row.setPadding(dp(10), dp(10), dp(10), dp(10))
+                val wrap = LinearLayout(this@HistoryActivity)
+                wrap.setPadding(0, 0, 0, dp(6))
+                val row = Ui.card(this@HistoryActivity)
+                row.setPadding(dp(14), dp(12), dp(14), dp(12))
+                wrap.addView(row, LinearLayout.LayoutParams(-1, -2))
                 val t = TextView(this@HistoryActivity)
                 t.text = items[p].second.ifBlank { items[p].third }
                 t.setTextColor(Pal.text(this@HistoryActivity))
@@ -96,7 +100,7 @@ class HistoryActivity : BaseActivity() {
                 u.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                 u.maxLines = 1
                 row.addView(t); row.addView(u)
-                return row
+                return wrap
             }
         }
         if (items.isEmpty()) list.visibility = View.GONE else list.visibility = View.VISIBLE

@@ -84,6 +84,8 @@ def seek(where, tag):
 # Play Services ANR'd once and took our app down with it (FontsProvider dependency), so it goes first.
 sh("shell", "pm", "disable-user", "--user", "0", "com.google.android.gms")
 sh("shell", "pm", "disable-user", "--user", "0", "com.google.android.gsf")
+sh("shell", "pm", "disable-user", "--user", "0", "com.google.android.apps.wellbeing")
+sh("shell", "settings", "put", "global", "heads_up_notifications_enabled", "0")
 time.sleep(3)
 sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(10)
 print("VER", sh("shell", "dumpsys", "package", PKG).stdout.split("versionName=")[1][:20].replace("\n", " "), flush=True)
@@ -124,11 +126,17 @@ shot("07-settings-end-of-sweep")
 
 # ---- persistence: change three, kill the app, look again ----
 def setsw(lab, want):
-    for s in switches(dump()):
-        if s["label"] == lab:
-            x1, y1, x2, y2 = s["b"]
-            if s["checked"] != want: tap((x1 + x2) // 2, (y1 + y2) // 2, "set:" + lab); time.sleep(2)
-            return True
+    to_top()
+    for _ in range(7):
+        for s in switches(dump()):
+            if s["label"] == lab:
+                x1, y1, x2, y2 = s["b"]
+                if s["checked"] != want:
+                    tap((x1 + x2) // 2, (y1 + y2) // 2, "set:" + lab); time.sleep(2)
+                print("SET-OK", lab, want, flush=True)
+                return True
+        sh("shell", "input", "swipe", "540", "1700", "540", "900", "250"); time.sleep(1.2)
+    print("SET-MISSING", lab, flush=True)
     return False
 for lab, want in [("مانع الكوكيز", "false"), ("حجب الصور", "true"), ("حجب إشعارات المواقع", "true")]:
     print("SET", lab, want, setsw(lab, want), flush=True)
@@ -142,18 +150,34 @@ for k in sorted(set(bmap) | set(amap)):
     print("PERSIST %s before=%s after=%s %s" % (k, bmap.get(k), amap.get(k),
           "OK" if bmap.get(k) == amap.get(k) else "MISMATCH"), flush=True)
 # ---- the new dialog look, the folder picker and the menu ----
-def tap_text(label):
-    for n in nodes(dump()):
-        if n["text"] and label in n["text"]:
-            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "row:" + label); return True
-    print("NO-ROW", label, flush=True); return False
+def find_text(label, scrolls=6):
+    for i in range(scrolls + 1):
+        for n in nodes(dump()):
+            if n["text"] and label in n["text"]:
+                return n["b"]
+        if i < scrolls:
+            sh("shell", "input", "swipe", "540", "1700", "540", "900", "250"); time.sleep(1.5)
+    return None
 
+def tap_text(label):
+    b = find_text(label)
+    if not b:
+        print("NO-ROW", label, flush=True); return False
+    tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "row:" + label)
+    return True
+
+def to_top():
+    for _ in range(6):
+        sh("shell", "input", "swipe", "540", "800", "540", "1900", "200"); time.sleep(0.6)
+
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(6)
+open_settings(); to_top()
 if tap_text("مسار التنزيل"):
     time.sleep(2); shot("10-dlg-download-path")
     if tap_text("اختيار مجلد"):
         time.sleep(6); shot("11-folder-picker")
         back(); time.sleep(2)
-back(); time.sleep(1)
+back(); time.sleep(1); to_top()
 if tap_text("محرك البحث"):
     time.sleep(2); shot("12-dlg-engine"); back(); time.sleep(1)
 if tap_text("لغة الواجهة"):
@@ -163,7 +187,7 @@ if tap_text("السجل"):
     if tap_text("مسح السجل"):
         time.sleep(2); shot("14-dlg-confirm"); back(); time.sleep(1)
     back(); time.sleep(2)
-shot("15-settings-cards")
+to_top(); shot("15-settings-cards")
 back(); time.sleep(3)
 opened = False
 for n in nodes(dump()):

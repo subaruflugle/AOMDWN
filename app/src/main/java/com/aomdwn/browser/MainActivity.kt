@@ -634,6 +634,14 @@ class MainActivity : BaseActivity() {
 
         tabsOverlay = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        if (Dlg.animOn(this)) {
+            overlay.alpha = 0f
+            col.scaleX = 0.98f
+            col.scaleY = 0.98f
+            overlay.animate().alpha(1f).setDuration(160).start()
+            col.animate().scaleX(1f).scaleY(1f).setDuration(200)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+        }
     }
 
     private fun closeTabsOverlay() {
@@ -739,15 +747,17 @@ class MainActivity : BaseActivity() {
     private fun tabCard(index: Int, t: Tab): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.clipToOutline = true
+        card.clipToOutline = false
+        card.elevation = dp(3).toFloat()
         if (t.incognito) {
             val g = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#1B1626"), Color.parseColor("#110E18")))
-            g.cornerRadius = dp(16).toFloat()
-            g.setStroke(dp(1), Color.parseColor("#7C4DFF"))
+                intArrayOf(if (Pal.night(this)) Color.parseColor("#151517") else Color.parseColor("#FAFAFA"),
+                    if (Pal.night(this)) Color.parseColor("#0E0E10") else Color.parseColor("#F1F1F1")))
+            g.cornerRadius = dp(20).toFloat()
+            g.setStroke(dp(1), Pal.accent(this))
             card.background = g
         } else {
-            card.background = roundedBg(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
+            card.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
         }
         card.setOnClickListener {
             switchTab(index)
@@ -1102,13 +1112,14 @@ class MainActivity : BaseActivity() {
         mediaRowViews.clear()
 
         val overlay = FrameLayout(this)
-        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.setBackgroundColor(Color.TRANSPARENT)
         overlay.isClickable = true
         overlay.setOnClickListener { closeMediaSheet() }
 
         val sheet = LinearLayout(this)
         sheet.orientation = LinearLayout.VERTICAL
         sheet.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        sheet.elevation = dp(16).toFloat()
         sheet.isClickable = true
         overlay.addView(sheet, FrameLayout.LayoutParams(-1, -2).also { it.gravity = Gravity.BOTTOM })
 
@@ -1276,6 +1287,12 @@ class MainActivity : BaseActivity() {
 
         mediaSheetView = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        if (Dlg.animOn(this)) {
+            sheet.translationY = dp(70).toFloat()
+            sheet.alpha = 0f
+            sheet.animate().translationY(0f).alpha(1f).setDuration(240)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+        }
         tickProgress()
     }
 
@@ -2027,13 +2044,14 @@ class MainActivity : BaseActivity() {
         closeShortcutDialog()
 
         val overlay = FrameLayout(this)
-        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.setBackgroundColor(Color.TRANSPARENT)
         overlay.isClickable = true
         overlay.setOnClickListener { closeShortcutDialog() }
 
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.background = roundedBg(Pal.surface(this), dp(24).toFloat(), Pal.line(this), dp(1))
+        card.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        card.elevation = dp(16).toFloat()
         card.setPadding(dp(20), dp(20), dp(20), dp(20))
         card.isClickable = true
         val clp = FrameLayout.LayoutParams(-1, -2)
@@ -2233,10 +2251,7 @@ class MainActivity : BaseActivity() {
 
         shortcutDialog = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        card.scaleX = 0.92f
-        card.scaleY = 0.92f
-        card.alpha = 0f
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start()
+        Dlg.enter(this, card)
         nameIn.requestFocus()
     }
 

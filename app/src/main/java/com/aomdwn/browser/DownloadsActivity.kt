@@ -37,12 +37,7 @@ class DownloadsActivity : BaseActivity() {
         col.setBackgroundColor(Pal.bg(this))
         col.setPadding(dp(10), dp(10), dp(10), 0)
 
-        val head = TextView(this)
-        head.text = getString(R.string.downloads)
-        head.setTextColor(Pal.text(this))
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-        head.setPadding(dp(6), dp(6), dp(6), dp(4))
-        col.addView(head)
+        col.addView(Ui.header(this, getString(R.string.downloads), getString(R.string.back)) { finish() })
 
         val path = TextView(this)
         path.text = getString(R.string.dl_path_prefix) + Prefs.downloadPath(this)
@@ -56,6 +51,8 @@ class DownloadsActivity : BaseActivity() {
         col.addView(path)
 
         list = ListView(this)
+        list.divider = null
+        list.dividerHeight = 0
         col.addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(col)
 
@@ -65,9 +62,13 @@ class DownloadsActivity : BaseActivity() {
             override fun getItemId(p: Int) = Downloads.all()[p].id
             override fun getView(p: Int, convert: View?, parent: ViewGroup?): View {
                 val t = Downloads.all()[p]
-                val row = LinearLayout(this@DownloadsActivity)
+                val wrap = LinearLayout(this@DownloadsActivity)
+                wrap.setPadding(0, 0, 0, dp(6))
+                val row = Ui.card(this@DownloadsActivity)
                 row.orientation = LinearLayout.HORIZONTAL
-                row.setPadding(dp(8), dp(12), dp(8), dp(12))
+                row.gravity = android.view.Gravity.CENTER_VERTICAL
+                row.setPadding(dp(14), dp(13), dp(14), dp(13))
+                wrap.addView(row, LinearLayout.LayoutParams(-1, -2))
 
                 val col1 = LinearLayout(this@DownloadsActivity)
                 col1.orientation = LinearLayout.VERTICAL
@@ -111,7 +112,7 @@ class DownloadsActivity : BaseActivity() {
                     }
                 }
                 row.addView(act)
-                return row
+                return wrap
             }
         }
         handler.post(ticker)
