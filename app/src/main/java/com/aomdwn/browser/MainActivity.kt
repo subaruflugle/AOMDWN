@@ -1471,26 +1471,61 @@ class MainActivity : BaseActivity() {
     private fun sizeLabel(item: MediaItem): String =
         if (item.size > 0) humanSize(item.size) else getString(R.string.size_unknown)
 
+    /** "file:clip.mp4", "content://x/clip.mp4", "blob:…" -> "clip.mp4". */
+    private fun stripScheme(name: String): String {
+        var n = name.trim()
+        n = n.replace(Regex("^(file|content|blob|data|android_asset|android_res|asset):", RegexOption.IGNORE_CASE), "")
+        n = n.trimStart('/')
+        if (n.contains("://")) n = n.substringAfterLast('/')
+        return n
+    }
+
     /** Real file name from the last path segment (URL-decoded), or "" when there is none. */
     private fun mediaName(item: MediaItem): String {
         val seg = runCatching { Uri.parse(item.url).lastPathSegment }.getOrNull() ?: ""
-        val decoded = runCatching { java.net.URLDecoder.decode(seg, "UTF-8") }.getOrDefault(seg)
-            .substringBefore('?').trim()
+        val decoded = stripScheme(runCatching { java.net.URLDecoder.decode(seg, "UTF-8") }.getOrDefault(seg)
+            .substringBefore('?').trim())
         return if (decoded.isNotEmpty() && decoded.contains('.') && !decoded.startsWith("data")) decoded.take(70) else ""
     }
 
     /** Content-Length via HEAD, so the row can show a real size. */
     private fun fetchMediaSize(item: MediaItem) {
+        if (!item.url.startsWith("http")) return
         Thread {
-            val len = runCatching {
+            val pageUrl = runCatching { tab().web.url }.getOrNull()
+            fun open(method: String): java.net.HttpURLConnection? = runCatching {
                 val c = java.net.URL(item.url).openConnection() as java.net.HttpURLConnection
-                c.requestMethod = "HEAD"
-                c.connectTimeout = 5000
-                c.readTimeout = 5000
-                Downloads.defaultUa?.let { c.setRequestProperty("User-Agent", it) }
+                c.requestMethod = method
+                c.instanceFollowRedirects = true
+                c.connectTimeout = 7000
+                c.readTimeout = 7000
+                c.setRequestProperty("User-Agent", Downloads.defaultUa ?: "Mozilla/5.0 (Linux; Android 13)")
+                c.setRequestProperty("Accept", "*/*")
+                if (!pageUrl.isNullOrBlank()) c.setRequestProperty("Referer", pageUrl)
                 android.webkit.CookieManager.getInstance().getCookie(item.url)?.let { c.setRequestProperty("Cookie", it) }
-                c.contentLengthLong
-            }.getOrDefault(-1L)
+                c
+            }.getOrNull()
+
+            var len = -1L
+            // 1) HEAD
+            runCatching {
+                val c = open("HEAD") ?: return@runCatching
+                if (c.responseCode in 200..299) len = c.contentLengthLong
+                c.disconnect()
+            }
+            // 2) some servers refuse HEAD: ask for one byte and read Content-Range
+            if (len <= 0) {
+                runCatching {
+                    val c = open("GET") ?: return@runCatching
+                    c.setRequestProperty("Range", "bytes=0-0")
+                    if (c.responseCode in 200..299) {
+                        val cr = c.getHeaderField("Content-Range")
+                        val total = cr?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                        len = total ?: c.contentLengthLong
+                    }
+                    c.disconnect()
+                }
+            }
             if (len > 0) runOnUiThread {
                 (mediaRowViews[item.url]?.get(2) as? TextView)?.text = humanSize(len)
             }
@@ -1716,6 +1751,7 @@ class MainActivity : BaseActivity() {
         if (name.isEmpty()) {
             name = Uri.parse(url).lastPathSegment?.substringBefore("?") ?: "download"
         }
+        name = stripScheme(name)
         name = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim()
         if (name.isEmpty()) name = "download"
         if (!name.contains(".")) {
