@@ -276,6 +276,7 @@ class MainActivity : BaseActivity() {
         tabsBox.addView(tabsIcon, LinearLayout.LayoutParams(dp(19), dp(19)))
         tabsBox.addView(tabBadge)
         tabsBox.setOnClickListener { showTabs() }
+        tabsBox.contentDescription = "tabs"
         barBrowse.addView(tabsBox)
 
         barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) }.apply { contentDescription = "menu" })
@@ -347,6 +348,7 @@ class MainActivity : BaseActivity() {
         badgeLp.gravity = Gravity.TOP or Gravity.END
         tabsBox.addView(bottomBadge, badgeLp)
         tabsBox.setOnClickListener { showTabs() }
+        tabsBox.contentDescription = "tabs"
         val menuBtn = navButton(R.drawable.ic_menu) { showMenu(it) }
         menuBtn.contentDescription = "menu"
 

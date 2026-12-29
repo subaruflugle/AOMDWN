@@ -53,7 +53,7 @@ class HistoryActivity : BaseActivity() {
         clear.setPadding(dp(8), dp(12), dp(8), dp(12))
         clear.setOnClickListener {
             Dlg.message(this, null, getString(R.string.clear_history) + "?",
-                "OK", getString(R.string.close)) { db.clear(); load("") }
+                getString(R.string.ok), getString(R.string.close)) { db.clear(); load("") }
         }
         col.addView(clear)
 

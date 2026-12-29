@@ -170,4 +170,5 @@
     <string name="url_label">URL</string>
     <string name="cancel">Cancelar</string>
     <string name="pick_folder">Elegir carpeta</string>
+    <string name="ok">Aceptar</string>
 </resources>

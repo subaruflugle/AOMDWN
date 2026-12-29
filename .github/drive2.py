@@ -237,4 +237,29 @@ time.sleep(2)
 print("MENU-OPENED", opened, "MENU-ITEMS", "جديد" in dump(), flush=True)
 shot("16-menu")
 time.sleep(1); shot("17-menu-settled")
+# ---------------------------------------------------------------- the other screens
+sh("shell", "input", "keyevent", "4"); time.sleep(2)
+open_settings(); to_top()
+if tap_text("السجل"):
+    time.sleep(4); shot("18-history"); back(); time.sleep(2)
+open_settings(); to_top()
+if tap_text("الإحصائيات"):
+    time.sleep(4); shot("19-stats"); back(); time.sleep(2)
+open_settings(); to_top()
+if tap_text("مسار التنزيل"):
+    back(); time.sleep(1); to_top()
+    if tap_text("إشعار التنزيل"):
+        pass
+for n in nodes(dump()):
+    if n["text"] and n["text"].strip() == "التنزيلات":
+        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "downloads-row"); break
+time.sleep(4); shot("20-downloads"); back(); time.sleep(2)
+back(); time.sleep(3)
+opened_tabs = False
+for n in nodes(dump()):
+    if n["desc"] == "tabs":
+        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "tabs"); opened_tabs = True; break
+time.sleep(2)
+print("TABS-OPENED", opened_tabs, flush=True)
+shot("21-tabs")
 print("DONE", flush=True)
