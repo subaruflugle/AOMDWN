@@ -166,9 +166,9 @@ for attempt in range(3):
     if loaded: break
 shot("01-page-100"); prefs("p100")
 open_settings(); shot("02-settings-top")
-seek("max", "max"); back(); shot("03-page-max")
-open_settings(); seek("min", "min"); back(); shot("04-page-min")
-open_settings(); seek("mid", "mid"); back(); shot("05-page-100-again")
+seek("max", "200"); back(); shot("03-page-200")
+open_settings(); seek("min", "50"); back(); shot("04-page-50")
+open_settings(); seek("mid", "100"); back(); shot("05-page-100-again")
 
 # ---------------------------------------------------------------- every switch, one at a time
 open_settings(); shot("06-settings-start")

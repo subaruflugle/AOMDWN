@@ -493,6 +493,9 @@ class MainActivity : BaseActivity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                // A page that finishes loading takes the size set right now, so a tab opened after
+                // the slider moved is never left at the old size.
+                runCatching { view.settings.textZoom = Prefs.font(this@MainActivity) }
                 tab.url = url
                 if (!tab.incognito && !url.contains("start.html")) db.add(view.title ?: url, url)
                 if (Prefs.darkSites(this@MainActivity) && !url.contains("start.html")) {

@@ -67,16 +67,16 @@ class SettingsActivity : BaseActivity() {
         val fontRow = plainRow(browser, getString(R.string.font_size), fontValue)
         fontRow.first.setOnClickListener { }
         val seek = SeekBar(this)
-        seek.max = 40
-        seek.progress = Prefs.font(this) - 80
+        seek.max = 150
+        seek.progress = (Prefs.font(this) - 50).coerceIn(0, 150)
         seek.progressTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
         seek.thumbTintList = android.content.res.ColorStateList.valueOf(Pal.accent(this))
         seek.setPadding(dp(14), 0, dp(14), 0)
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                Prefs.setFont(this@SettingsActivity, 80 + p)
-                fontValue.text = (80 + p).toString() + "%"
-                Zoom.push(80 + p)
+                Prefs.setFont(this@SettingsActivity, 50 + p)
+                fontValue.text = (50 + p).toString() + "%"
+                Zoom.push(50 + p)
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
