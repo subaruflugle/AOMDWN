@@ -1054,6 +1054,8 @@ class MainActivity : BaseActivity() {
     private val mediaQuality = HashMap<String, String>()
     /** Media links that answered text/html: web pages that only look like files. */
     private val htmlPages = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** How many times a size was asked for, per URL, so a rate-limited server is left alone. */
+    private val sizeAttempts = java.util.Collections.synchronizedMap(HashMap<String, Int>())
     private val mediaRowViews = HashMap<String, Array<View>>()
     private val mediaTaskIds = HashMap<String, Long>()
     private var mediaButton: TextView? = null
@@ -1512,6 +1514,9 @@ class MainActivity : BaseActivity() {
         val target = resolveUrl(item.url)
         android.util.Log.i("AOMDL", "size-start raw=${item.url} target=$target")
         if (!target.startsWith("http")) { android.util.Log.i("AOMDL", "size-skip target=$target"); return }
+        val tries = sizeAttempts[item.url] ?: 0
+        if (tries >= 2) { android.util.Log.i("AOMDL", "size-skip-tried raw=${item.url}"); return }
+        sizeAttempts[item.url] = tries + 1
         Thread {
             val pageUrl = runCatching { tab().web.url }.getOrNull()
             // HEAD does not follow redirects on HttpURLConnection, so follow them here: a wiki
@@ -1549,18 +1554,27 @@ class MainActivity : BaseActivity() {
 
             var len = -1L
             var isPage = false
-            // 1) HEAD
-            runCatching {
-                val c = open("HEAD", target)
-                if (c == null) { android.util.Log.i("AOMDL", "size-head-openfail url=$target"); return@runCatching }
-                val ct = c.contentType ?: ""
-                android.util.Log.i("AOMDL", "size-head code=${c.responseCode} len=${c.contentLengthLong} ct=$ct url=$target")
-                // Only a 2xx text/html answer means "this link is a page". A 429/403/5xx error page
-                // is also HTML but the link may be a perfectly good file, so leave its size unknown.
-                if (ct.startsWith("text/html") && c.responseCode in 200..299) isPage = true
-                if (c.responseCode in 200..299) len = c.contentLengthLong
-                c.disconnect()
+            // 1) HEAD, with one retry when the server asks us to slow down.
+            for (attempt in 0..1) {
+                var retry = false
+                runCatching {
+                    val c = open("HEAD", target)
+                    if (c == null) { android.util.Log.i("AOMDL", "size-head-openfail url=$target"); return@runCatching }
+                    val ct = c.contentType ?: ""
+                    val code = c.responseCode
+                    android.util.Log.i("AOMDL", "size-head code=$code len=${c.contentLengthLong} ct=$ct url=$target")
+                    // Only a 2xx text/html answer means "this link is a page". A 429/403/5xx error page
+                    // is also HTML but the link may be a perfectly good file, so leave its size unknown.
+                    if (ct.startsWith("text/html") && code in 200..299) isPage = true
+                    if (code in 200..299) len = c.contentLengthLong
+                    if ((code == 429 || code == 503) && attempt == 0) retry = true
+                    c.disconnect()
+                }
+                if (!retry) break
+                android.util.Log.i("AOMDL", "size-retry code=429 url=$target")
+                Thread.sleep(400)
             }
+            if (len <= 0 && !isPage) android.util.Log.i("AOMDL", "size-giveup url=$target")
             // 2) some servers refuse HEAD: ask for one byte and read Content-Range
             if (len <= 0 && !isPage) {
                 runCatching {
