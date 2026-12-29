@@ -706,12 +706,11 @@ class MainActivity : BaseActivity() {
         var row: LinearLayout? = null
         filtered.forEachIndexed { n, pair ->
             if (n % 2 == 0) {
-                val fresh = LinearLayout(this)
-                fresh.orientation = LinearLayout.HORIZONTAL
+                row = LinearLayout(this)
+                row.orientation = LinearLayout.HORIZONTAL
                 val lp = LinearLayout.LayoutParams(-1, -2)
                 lp.setMargins(0, 0, 0, dp(14))
-                grid.addView(fresh, lp)
-                row = fresh
+                grid.addView(row, lp)
             }
             val card = tabCard(pair.first, pair.second)
             val lp = LinearLayout.LayoutParams(0, dp(176), 1f)
@@ -810,7 +809,7 @@ class MainActivity : BaseActivity() {
         url.maxLines = 1
         url.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
         url.gravity = Gravity.CENTER
-        url.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        url.direction = View.LAYOUT_DIRECTION_LTR
         val ulp = LinearLayout.LayoutParams(-1, -2)
         ulp.setMargins(0, dp(8), 0, 0)
         body.addView(url, ulp)
@@ -1265,7 +1264,7 @@ class MainActivity : BaseActivity() {
         folder.setTextColor(Pal.muted(this))
         folder.setTypeface(android.graphics.Typeface.MONOSPACE)
         folder.gravity = Gravity.CENTER
-        folder.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        folder.direction = View.LAYOUT_DIRECTION_LTR
         folder.setPadding(dp(10), dp(6), dp(10), dp(6))
         folder.background = roundedBg(Pal.bg(this), dp(999).toFloat(), Pal.line(this), dp(1))
         folder.setOnClickListener { startActivity(Intent(this, DownloadsActivity::class.java)) }
@@ -1379,7 +1378,7 @@ class MainActivity : BaseActivity() {
             nm.setTypeface(android.graphics.Typeface.MONOSPACE)
             nm.maxLines = 1
             nm.ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-            nm.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            nm.direction = View.LAYOUT_DIRECTION_LTR
             nm.setPadding(0, dp(1), 0, 0)
             col.addView(nm)
         }
@@ -1508,7 +1507,8 @@ class MainActivity : BaseActivity() {
     /** Content-Length via HEAD, so the row can show a real size. */
     private fun fetchMediaSize(item: MediaItem) {
         val target = resolveUrl(item.url)
-        if (!target.startsWith("http")) return
+        android.util.Log.i("AOMDL", "size-start raw=${item.url} target=$target")
+        if (!target.startsWith("http")) { android.util.Log.i("AOMDL", "size-skip target=$target"); return }
         Thread {
             val pageUrl = runCatching { tab().web.url }.getOrNull()
             fun open(method: String): java.net.HttpURLConnection? = runCatching {
@@ -1527,7 +1527,9 @@ class MainActivity : BaseActivity() {
             var len = -1L
             // 1) HEAD
             runCatching {
-                val c = open("HEAD") ?: return@runCatching
+                val c = open("HEAD")
+                if (c == null) { android.util.Log.i("AOMDL", "size-head-openfail url=$target"); return@runCatching }
+                android.util.Log.i("AOMDL", "size-head code=${c.responseCode} len=${c.contentLengthLong} url=$target")
                 if (c.responseCode in 200..299) len = c.contentLengthLong
                 c.disconnect()
             }
@@ -1536,6 +1538,7 @@ class MainActivity : BaseActivity() {
                 runCatching {
                     val c = open("GET") ?: return@runCatching
                     c.setRequestProperty("Range", "bytes=0-0")
+                    android.util.Log.i("AOMDL", "size-range code=${c.responseCode} len=${c.contentLengthLong} cr=${c.getHeaderField("Content-Range")} url=$target")
                     if (c.responseCode in 200..299) {
                         val cr = c.getHeaderField("Content-Range")
                         val total = cr?.substringAfterLast('/')?.trim()?.toLongOrNull()
@@ -1544,8 +1547,11 @@ class MainActivity : BaseActivity() {
                     c.disconnect()
                 }
             }
+            android.util.Log.i("AOMDL", "size-final raw=${item.url} len=$len")
             if (len > 0) runOnUiThread {
-                (mediaRowViews[item.url]?.get(2) as? TextView)?.text = humanSize(len)
+                val tv = mediaRowViews[item.url]?.get(2) as? TextView
+                android.util.Log.i("AOMDL", "size-ui raw=${item.url} view=${tv != null}")
+                tv?.text = humanSize(len)
             }
         }.start()
     }

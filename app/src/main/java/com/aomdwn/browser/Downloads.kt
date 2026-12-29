@@ -78,6 +78,7 @@ object Downloads {
     fun all(): List<DlTask> = tasks.sortedByDescending { it.id }
 
     fun add(url: String, kind: DlKind, name: String, quality: String, referer: String? = null): DlTask {
+        android.util.Log.i("AOMDL", "add kind=$kind name=$name url=$url referer=$referer")
         val t = DlTask(nextId++, url, kind, name, quality, DlStatus.QUEUED, 0, 0, 0, 0, 0, null, referer)
         tasks.add(0, t)
         persist()
@@ -182,6 +183,7 @@ object Downloads {
             DownloadNotifier.failed(c, t.name)
             return
         }
+        android.util.Log.i("AOMDL", "enqueue task=${t.id} dmid=$dmid kind=${t.kind} url=${t.url} name=${t.name}")
         dmIds[t.id] = dmid
         rememberDmId(c, dmid)
         DownloadNotifier.started(c, t.name)
@@ -191,8 +193,9 @@ object Downloads {
             var lastAt = System.currentTimeMillis()
             while (true) {
                 Thread.sleep(1000)
-                val cur = tasks.firstOrNull { it.id == t.id } ?: return@Thread
-                if (cur.status != DlStatus.RUNNING) return@Thread
+                val cur = tasks.firstOrNull { it.id == t.id }
+                if (cur == null) { android.util.Log.i("AOMDL", "poll-gone task=${t.id}"); return@Thread }
+                if (cur.status != DlStatus.RUNNING) { android.util.Log.i("AOMDL", "poll-exit task=${t.id} status=${cur.status}"); return@Thread }
                 val q = DownloadManager.Query().setFilterById(dmid)
                 val row = runCatching {
                     dm.query(q).use { cs ->
@@ -207,6 +210,7 @@ object Downloads {
                 if (row == null) {
                     // A missing row is not the end of the job: keep polling, but do not spin forever.
                     misses++
+                    android.util.Log.i("AOMDL", "poll-norow task=${t.id} dmid=$dmid misses=$misses")
                     if (misses >= 15) {
                         cur.status = DlStatus.FAILED
                         cur.error = "مفيش استجابة من مدير التنزيل"
@@ -220,6 +224,7 @@ object Downloads {
                 val bytes = row.first
                 val total = row.second
                 val st = row.third
+                android.util.Log.i("AOMDL", "poll task=${t.id} dmid=$dmid st=$st bytes=$bytes total=$total")
                 cur.done = if (bytes > 0) bytes else cur.done
                 if (total > 0) cur.total = total
                 val now = System.currentTimeMillis()
