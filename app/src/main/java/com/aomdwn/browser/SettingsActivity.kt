@@ -27,7 +27,9 @@ class SettingsActivity : BaseActivity() {
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
     private val REQ_EXPORT = 101
     private val REQ_IMPORT = 102
+    private val REQ_TREE = 103
     private var pendingExport: String = ""
+    private val animViews = ArrayList<View>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -85,11 +87,10 @@ class SettingsActivity : BaseActivity() {
         plainRow(browser, getString(R.string.search_engine), engineValue).first.setOnClickListener {
             val items = arrayOf("Google", "DuckDuckGo", "Brave Search", "Bing")
             val keys = arrayOf("google", "duckduckgo", "brave", "bing")
-            AlertDialog.Builder(this).setTitle(getString(R.string.search_engine))
-                .setItems(items) { _, i ->
-                    Prefs.setEngine(this, keys[i])
-                    engineValue.text = items[i]
-                }.show()
+            Dlg.list(this, getString(R.string.search_engine), items.toList()) { i ->
+                Prefs.setEngine(this, keys[i])
+                engineValue.text = items[i]
+            }
         }
 
         switchRow(browser, getString(R.string.reader), null, Prefs.reader(this)) { Prefs.setReader(this, it) }
@@ -131,15 +132,17 @@ class SettingsActivity : BaseActivity() {
         val dl = card(col)
         val pathValue = valueText(Prefs.downloadPath(this), mono = true)
         plainRow(dl, getString(R.string.download_path), pathValue).first.setOnClickListener {
-            val ed = EditText(this)
-            ed.setText(Prefs.downloadPath(this))
-            ed.textDirection = View.TEXT_DIRECTION_LTR
-            AlertDialog.Builder(this).setTitle(getString(R.string.download_path)).setView(ed)
-                .setPositiveButton(getString(R.string.add)) { _, _ ->
-                    Prefs.setDownloadPath(this, Prefs.sanitizeFolder(ed.text.toString()))
-                    recreate()
-                }
-                .setNegativeButton(getString(R.string.close), null).show()
+            val ed = Dlg.field(this, Prefs.downloadPath(this))
+            val pick = Dlg.row(this, getString(R.string.pick_folder), accent = true) {
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                startActivityForResult(i, REQ_TREE)
+            }
+            Dlg.custom(this, getString(R.string.download_path), ed, getString(R.string.add), {
+                Prefs.setDownloadPath(this, Prefs.sanitizeFolder(ed.text.toString()))
+                recreate()
+            }, getString(R.string.close), extra = pick)
         }
         switchRow(dl, getString(R.string.dl_notif), null, Prefs.dlNotif(this)) { Prefs.setDlNotif(this, it) }
         navRow(dl, getString(R.string.downloads)) { startActivity(Intent(this, DownloadsActivity::class.java)) }
@@ -151,12 +154,11 @@ class SettingsActivity : BaseActivity() {
         plainRow(general, getString(R.string.language), langValue).first.setOnClickListener {
             val names = arrayOf(getString(R.string.lang_arabic), "English", "Français", "Español", "Türkçe")
             val tags = arrayOf("ar", "en", "fr", "es", "tr")
-            AlertDialog.Builder(this).setTitle(getString(R.string.language))
-                .setItems(names) { _, i ->
-                    Prefs.setLang(this, tags[i])
-                    AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[i]))
-                    recreate()
-                }.show()
+            Dlg.list(this, getString(R.string.language), names.toList()) { i ->
+                Prefs.setLang(this, tags[i])
+                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags[i]))
+                recreate()
+            }
         }
         navRow(general, getString(R.string.stats)) { startActivity(Intent(this, StatsActivity::class.java)) }
         navRow(general, getString(R.string.history)) { startActivity(Intent(this, HistoryActivity::class.java)) }
@@ -180,6 +182,19 @@ class SettingsActivity : BaseActivity() {
         }
 
         setContentView(scroll)
+
+        // Same entrance as the menu and the dialogs: the cards fade and settle in, one after another.
+        if (Dlg.animOn(this)) scroll.post {
+            animViews.forEachIndexed { i, v ->
+                v.alpha = 0f
+                v.translationY = dp(14).toFloat()
+                v.scaleX = 0.98f
+                v.scaleY = 0.98f
+                v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setStartDelay(20L + i * 40L).setDuration(220)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+            }
+        }
     }
 
     // ---------------- view helpers ----------------
@@ -219,16 +234,19 @@ class SettingsActivity : BaseActivity() {
         t.setTextColor(Pal.muted(this))
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         t.setTypeface(null, android.graphics.Typeface.BOLD)
-        t.setPadding(dp(4), dp(14), dp(4), dp(7))
+        t.setPadding(dp(4), dp(16), dp(4), dp(7))
         parent.addView(t)
+        animViews.add(t)
     }
 
     /** Rounded card that holds rows separated by thin dividers. */
     private fun card(parent: LinearLayout): LinearLayout {
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
-        box.background = rounded(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
-        box.clipToOutline = true
+        box.background = rounded(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        box.elevation = dp(5).toFloat()
+        box.clipToOutline = false
+        animViews.add(box)
         val lp = LinearLayout.LayoutParams(-1, -2)
         parent.addView(box, lp)
         return box
@@ -346,6 +364,22 @@ class SettingsActivity : BaseActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (resultCode != Activity.RESULT_OK) return
         val uri: android.net.Uri = data?.data ?: return
+        if (requestCode == REQ_TREE) {
+            try {
+                contentResolver.takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (e: Exception) { }
+            val docId = try {
+                android.provider.DocumentsContract.getTreeDocumentId(uri)
+            } catch (e: Exception) { null }
+            val last = docId?.substringAfterLast(':')?.substringAfterLast('/')?.trim()
+            if (!last.isNullOrBlank()) {
+                Prefs.setDownloadPath(this, Prefs.sanitizeFolder(last))
+                toast(getString(R.string.download_path) + ": " + Prefs.downloadPath(this))
+                recreate()
+            }
+            return
+        }
         try {
             if (requestCode == REQ_EXPORT) {
                 contentResolver.openOutputStream(uri)?.use { it.write(pendingExport.toByteArray()) }

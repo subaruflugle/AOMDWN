@@ -169,4 +169,5 @@
     <string name="name_placeholder">p. ej. Google</string>
     <string name="url_label">URL</string>
     <string name="cancel">Cancelar</string>
+    <string name="pick_folder">Elegir carpeta</string>
 </resources>

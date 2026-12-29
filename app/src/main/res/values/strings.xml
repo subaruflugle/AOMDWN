@@ -171,4 +171,5 @@
     <string name="name_placeholder">مثال: جوجل</string>
     <string name="url_label">الرابط</string>
     <string name="cancel">إلغاء</string>
+    <string name="pick_folder">اختيار مجلد</string>
 </resources>

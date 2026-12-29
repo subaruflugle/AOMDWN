@@ -21,9 +21,11 @@ def nodes(x):
         cls = re.search(r'class="([^"]*)"', s); txt = re.search(r' text="([^"]*)"', s)
         b = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s)
         ch = re.search(r'checked="(\w+)"', s)
+        de = re.search(r'content-desc="([^"]*)"', s)
         if cls and b:
             out.append(dict(cls=cls.group(1), text=(txt.group(1) if txt else ""),
-                            b=tuple(map(int, b.groups())), checked=(ch.group(1) if ch else None)))
+                            b=tuple(map(int, b.groups())), checked=(ch.group(1) if ch else None),
+                            desc=(de.group(1) if de else "")))
     return out
 def switches(x):
     """Switches sit on the left in an RTL layout; the label is the TextView to their right."""
@@ -139,4 +141,35 @@ amap = {s["label"]: s["checked"] for s in after}
 for k in sorted(set(bmap) | set(amap)):
     print("PERSIST %s before=%s after=%s %s" % (k, bmap.get(k), amap.get(k),
           "OK" if bmap.get(k) == amap.get(k) else "MISMATCH"), flush=True)
+# ---- the new dialog look, the folder picker and the menu ----
+def tap_text(label):
+    for n in nodes(dump()):
+        if n["text"] and label in n["text"]:
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "row:" + label); return True
+    print("NO-ROW", label, flush=True); return False
+
+if tap_text("مسار التنزيل"):
+    time.sleep(2); shot("10-dlg-download-path")
+    if tap_text("اختيار مجلد"):
+        time.sleep(6); shot("11-folder-picker")
+        back(); time.sleep(2)
+back(); time.sleep(1)
+if tap_text("محرك البحث"):
+    time.sleep(2); shot("12-dlg-engine"); back(); time.sleep(1)
+if tap_text("لغة الواجهة"):
+    time.sleep(2); shot("13-dlg-language"); back(); time.sleep(1)
+if tap_text("السجل"):
+    time.sleep(3)
+    if tap_text("مسح السجل"):
+        time.sleep(2); shot("14-dlg-confirm"); back(); time.sleep(1)
+    back(); time.sleep(2)
+shot("15-settings-cards")
+back(); time.sleep(3)
+opened = False
+for n in nodes(dump()):
+    if n["desc"] == "menu":
+        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "menu"); opened = True; break
+print("MENU-OPENED", opened, flush=True)
+time.sleep(2); shot("16-menu")
+time.sleep(1); shot("17-menu-settled")
 print("DONE", flush=True)

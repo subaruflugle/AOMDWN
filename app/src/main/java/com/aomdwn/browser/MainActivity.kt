@@ -278,7 +278,7 @@ class MainActivity : BaseActivity() {
         tabsBox.setOnClickListener { showTabs() }
         barBrowse.addView(tabsBox)
 
-        barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) })
+        barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) }.apply { contentDescription = "menu" })
         host.addView(barBrowse, FrameLayout.LayoutParams(-1, h))
         return host
     }
@@ -348,6 +348,7 @@ class MainActivity : BaseActivity() {
         tabsBox.addView(bottomBadge, badgeLp)
         tabsBox.setOnClickListener { showTabs() }
         val menuBtn = navButton(R.drawable.ic_menu) { showMenu(it) }
+        menuBtn.contentDescription = "menu"
 
         val order: List<View> = if (rtl) listOf(menuBtn, tabsBox, homeBtn, fwdBtn, backBtn)
                     else listOf(backBtn, fwdBtn, homeBtn, tabsBox, menuBtn)
@@ -935,41 +936,27 @@ class MainActivity : BaseActivity() {
     private fun goForward() { if (tab().web.canGoForward()) tab().web.goForward() }
 
     private fun showMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, getString(R.string.new_tab))
-        popup.menu.add(0, 2, 1, getString(R.string.incognito))
-        popup.menu.add(0, 3, 2, getString(R.string.reader))
-        popup.menu.add(0, 4, 3, getString(R.string.dark_sites))
-        popup.menu.add(0, 5, 4, getString(R.string.block_images))
-        popup.menu.add(0, 6, 5, getString(R.string.save_pdf))
-        popup.menu.add(0, 7, 6, getString(R.string.pip))
-        popup.menu.add(0, 8, 7, getString(R.string.fullscreen))
-        popup.menu.add(0, 9, 8, getString(R.string.install_site))
-        popup.menu.add(0, 10, 9, getString(R.string.downloads))
-        popup.menu.add(0, 11, 10, getString(R.string.history))
-        popup.menu.add(0, 12, 11, getString(R.string.desktop_site))
-        popup.menu.add(0, 13, 12, getString(R.string.settings))
-        popup.menu.add(0, 14, 13, getString(R.string.close))
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> newTab(null, false)
-                2 -> newTab(null, true)
-                3 -> tab().web.evaluateJavascript(Reader.JS, null)
-                4 -> { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() }
-                5 -> { Prefs.setBlockImages(this, !Prefs.blockImages(this)); tab().web.settings.blockNetworkImage = Prefs.blockImages(this); tab().web.reload() }
-                6 -> savePdf()
-                7 -> enterPip()
-                8 -> toggleFullscreen()
-                9 -> installSite()
-                10 -> startActivity(Intent(this, DownloadsActivity::class.java))
-                11 -> startActivity(Intent(this, HistoryActivity::class.java))
-                12 -> toggleDesktop()
-                13 -> startActivity(Intent(this, SettingsActivity::class.java))
-                else -> closeTab(current)
-            }
-            true
-        }
-        popup.show()
+        val items = listOf(
+            getString(R.string.new_tab) to { newTab(null, false) },
+            getString(R.string.incognito) to { newTab(null, true) },
+            getString(R.string.reader) to { tab().web.evaluateJavascript(Reader.JS, null) },
+            getString(R.string.dark_sites) to { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() },
+            getString(R.string.block_images) to {
+                Prefs.setBlockImages(this, !Prefs.blockImages(this))
+                tab().web.settings.blockNetworkImage = Prefs.blockImages(this)
+                tab().web.reload()
+            },
+            getString(R.string.save_pdf) to { savePdf() },
+            getString(R.string.pip) to { enterPip() },
+            getString(R.string.fullscreen) to { toggleFullscreen() },
+            getString(R.string.install_site) to { installSite() },
+            getString(R.string.downloads) to { startActivity(Intent(this, DownloadsActivity::class.java)) },
+            getString(R.string.history) to { startActivity(Intent(this, HistoryActivity::class.java)) },
+            getString(R.string.desktop_site) to { toggleDesktop() },
+            getString(R.string.settings) to { startActivity(Intent(this, SettingsActivity::class.java)) },
+            getString(R.string.close) to { closeTab(current) }
+        )
+        Dlg.menu(this, anchor, items)
     }
 
     private fun toggleDesktop() {
@@ -1445,11 +1432,10 @@ class MainActivity : BaseActivity() {
 
     private fun pickQuality(item: MediaItem) {
         val opts = arrayOf(getString(R.string.best_available), "1080p", "720p", "480p", "360p")
-        AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-            .setItems(opts) { _, i ->
-                mediaQuality[item.url] = opts[i]
-                buildMediaSheet(cleanMedia())
-            }.show()
+        Dlg.list(this, getString(R.string.pick_quality), opts.toList()) { i ->
+            mediaQuality[item.url] = opts[i]
+            buildMediaSheet(cleanMedia())
+        }
     }
 
     private fun kindLabel(kind: String): String = when (kind) {
@@ -1698,13 +1684,12 @@ class MainActivity : BaseActivity() {
         val src = resolveUrl(item.url)
         if (!src.contains(".m3u8")) {
             val opts = arrayOf(getString(R.string.quality_original), getString(R.string.quality_audio))
-            AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                .setItems(opts) { _, i ->
-                    if (i == 0) downloadDirect(item) else {
-                        Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
-                        toast(getString(R.string.downloads_started))
-                    }
-                }.show()
+            Dlg.list(this, getString(R.string.pick_quality), opts.toList()) { i ->
+                if (i == 0) downloadDirect(item) else {
+                    Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                    toast(getString(R.string.downloads_started))
+                }
+            }
             return
         }
         toast(getString(R.string.reading_qualities))
@@ -1712,23 +1697,22 @@ class MainActivity : BaseActivity() {
             val variants = runCatching { Downloads.parseMaster(src) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (variants.isEmpty()) {
-                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(arrayOf(getString(R.string.best_quality), getString(R.string.audio_only))) { _, i ->
-                            val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
-                            Downloads.add(src, kind, nameFor(item, kind), "auto")
-                            toast(getString(R.string.downloads_started))
-                        }.show()
+                    Dlg.list(this, getString(R.string.pick_quality),
+                        listOf(getString(R.string.best_quality), getString(R.string.audio_only))) { i ->
+                        val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
+                        Downloads.add(src, kind, nameFor(item, kind), "auto")
+                        toast(getString(R.string.downloads_started))
+                    }
                 } else {
-                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
+                    Dlg.list(this, getString(R.string.pick_quality), variants.map { it.second },
+                        { i ->
                             Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
                             toast(getString(R.string.downloads_started))
-                        }
-                        .setNegativeButton(getString(R.string.audio_only)) { _, _ ->
+                        },
+                        getString(R.string.audio_only) to {
                             Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
-                        }
-                        .show()
+                        })
                 }
             }
         }.start()
