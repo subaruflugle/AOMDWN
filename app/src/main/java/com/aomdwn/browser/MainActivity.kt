@@ -966,7 +966,7 @@ class MainActivity : BaseActivity() {
             getString(R.string.settings) to { startActivity(Intent(this, SettingsActivity::class.java)) },
             getString(R.string.close) to { closeTab(current) }
         )
-        Dlg.menu(this, anchor, items)
+        Dlg.menuOverlay(this, root, anchor, items)
     }
 
     private fun toggleDesktop() {

@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
 import android.widget.EditText
@@ -244,12 +245,13 @@ object Dlg {
 
     // ------------------------------------------------------------------ the overflow menu
 
-    fun menu(c: Context, anchor: View, items: List<Pair<String, () -> Unit>>, widthDp: Int = 272): Dialog {
-        val d = Dialog(c)
-        d.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val root = FrameLayout(c)
-        root.isClickable = true
-        root.setOnClickListener { d.dismiss() }
+    /** The overflow menu as an overlay on the window: no dim, one card, the same entrance. */
+    fun menuOverlay(c: Context, root: ViewGroup, anchor: View, items: List<Pair<String, () -> Unit>>,
+                    widthDp: Int = 272): View {
+        val overlay = FrameLayout(c)
+        overlay.isClickable = true
+        overlay.setOnClickListener { root.removeView(overlay) }
+
         val card = LinearLayout(c)
         card.orientation = LinearLayout.VERTICAL
         card.background = cardBg(c)
@@ -274,31 +276,29 @@ object Dlg {
             r.setPadding(dp(c, 16), dp(c, 11), dp(c, 16), dp(c, 11))
             r.background = ripple(c, 12)
             r.isClickable = true
-            r.setOnClickListener { d.dismiss(); pair.second() }
+            r.setOnClickListener { root.removeView(overlay); pair.second() }
             card.addView(r)
             rows.add(r)
         }
-        val lp = FrameLayout.LayoutParams(dp(c, widthDp), -2)
-        lp.gravity = Gravity.TOP or Gravity.END
-        lp.marginEnd = dp(c, 8)
-        root.addView(card, lp)
-        d.setContentView(root)
-        d.window?.apply {
-            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0f)
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
-            setGravity(Gravity.TOP)
-        }
-        d.setCanceledOnTouchOutside(true)
-        d.show()
-        // Drop the card right under the button that opened it.
+
         val a = IntArray(2); val r0 = IntArray(2)
         anchor.getLocationOnScreen(a)
         root.getLocationOnScreen(r0)
-        lp.topMargin = (a[1] - r0[1] + anchor.height + dp(c, 6)).coerceAtLeast(dp(c, 8))
-        card.layoutParams = lp
+        val anchorTop = a[1] - r0[1]
+        val lp = FrameLayout.LayoutParams(dp(c, widthDp), -2)
+        lp.gravity = Gravity.END
+        lp.marginEnd = dp(c, 8)
+        // Opens downward under the toolbar button, upward when the button is in the bottom bar.
+        if (anchorTop > root.height / 2) {
+            lp.gravity = lp.gravity or Gravity.BOTTOM
+            lp.bottomMargin = (root.height - anchorTop + dp(c, 6)).coerceAtLeast(dp(c, 8))
+        } else {
+            lp.gravity = lp.gravity or Gravity.TOP
+            lp.topMargin = (anchorTop + anchor.height + dp(c, 6)).coerceAtLeast(dp(c, 8))
+        }
+        overlay.addView(card, lp)
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         enter(c, card, rows, fromTop = true)
-        return d
+        return overlay
     }
 }

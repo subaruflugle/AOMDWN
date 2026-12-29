@@ -208,7 +208,12 @@ open_settings(); to_top()
 if tap_text("مسار التنزيل"):
     time.sleep(2); shot("10-dlg-download-path")
     if tap_text("اختيار مجلد"):
-        time.sleep(7); shot("11-folder-picker"); back(); time.sleep(2)
+        time.sleep(7); shot("11-folder-picker")
+        if tap_text("Download"):
+            time.sleep(3); shot("11b-picker-download")
+            if tap_text("USE THIS FOLDER"):
+                time.sleep(6); shot("11c-path-after-pick")
+        back(); time.sleep(2)
     back(); time.sleep(1)
 to_top()
 if tap_text("محرك البحث"):
@@ -228,7 +233,8 @@ opened = False
 for n in nodes(dump()):
     if n["desc"] == "menu":
         b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "menu"); opened = True; break
-print("MENU-OPENED", opened, flush=True)
-time.sleep(2); shot("16-menu")
+time.sleep(2)
+print("MENU-OPENED", opened, "MENU-ITEMS", "جديد" in dump(), flush=True)
+shot("16-menu")
 time.sleep(1); shot("17-menu-settled")
 print("DONE", flush=True)

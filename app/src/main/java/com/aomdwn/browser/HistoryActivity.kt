@@ -52,7 +52,7 @@ class HistoryActivity : BaseActivity() {
         clear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         clear.setPadding(dp(8), dp(12), dp(8), dp(12))
         clear.setOnClickListener {
-            Dlg.message(this, getString(R.string.clear_history), getString(R.string.clear_history) + "?",
+            Dlg.message(this, null, getString(R.string.clear_history) + "?",
                 "OK", getString(R.string.close)) { db.clear(); load("") }
         }
         col.addView(clear)
