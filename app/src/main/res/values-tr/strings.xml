@@ -169,4 +169,6 @@
     <string name="name_placeholder">ör. Google</string>
     <string name="url_label">Bağlantı</string>
     <string name="cancel">İptal</string>
+    <string name="pick_folder">Klasör seç</string>
+    <string name="ok">Tamam</string>
 </resources>

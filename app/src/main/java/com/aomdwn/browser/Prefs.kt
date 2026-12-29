@@ -82,3 +82,12 @@ object Prefs {
         else -> "https://www.google.com/search?q=" + android.net.Uri.encode(q)
     }
 }
+
+/** Live font-size changes. Settings pushes every slider move here, so a tab that is already
+    open resizes straight away instead of waiting to be closed and opened again. */
+object Zoom {
+    private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Int) -> Unit>()
+    fun add(l: (Int) -> Unit) { if (!listeners.contains(l)) listeners.add(l) }
+    fun remove(l: (Int) -> Unit) { listeners.remove(l) }
+    fun push(v: Int) { listeners.forEach { runCatching { it(v) } } }
+}

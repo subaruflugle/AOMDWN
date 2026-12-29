@@ -78,6 +78,11 @@ class MainActivity : BaseActivity() {
 
     private val dp = { v: Int -> (v * resources.displayMetrics.density).toInt() }
 
+    /** Applies a new font size to every tab that is already open, without a reload. */
+    private val onZoom: (Int) -> Unit = { v ->
+        runOnUiThread { tabs.forEach { t -> runCatching { t.web.settings.textZoom = v } } }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         appliedLang = Prefs.lang(this)
@@ -88,6 +93,7 @@ class MainActivity : BaseActivity() {
         AdBlocker.load(this)
         maybeAutoUpdateAdblock()
         DownloadNotifier.clearProgress(this)
+        Zoom.add(onZoom)
         window.statusBarColor = Pal.bg(this)
         window.navigationBarColor = Pal.bg(this)
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -109,6 +115,8 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
+        val zoom = Prefs.font(this)
+        tabs.forEach { t -> runCatching { t.web.settings.textZoom = zoom } }
         if (appliedLang != Prefs.lang(this)) recreate()
     }
 
@@ -268,9 +276,10 @@ class MainActivity : BaseActivity() {
         tabsBox.addView(tabsIcon, LinearLayout.LayoutParams(dp(19), dp(19)))
         tabsBox.addView(tabBadge)
         tabsBox.setOnClickListener { showTabs() }
+        tabsBox.contentDescription = "tabs"
         barBrowse.addView(tabsBox)
 
-        barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) })
+        barBrowse.addView(iconButton(R.drawable.ic_menu) { showMenu(it) }.apply { contentDescription = "menu" })
         host.addView(barBrowse, FrameLayout.LayoutParams(-1, h))
         return host
     }
@@ -339,7 +348,9 @@ class MainActivity : BaseActivity() {
         badgeLp.gravity = Gravity.TOP or Gravity.END
         tabsBox.addView(bottomBadge, badgeLp)
         tabsBox.setOnClickListener { showTabs() }
+        tabsBox.contentDescription = "tabs"
         val menuBtn = navButton(R.drawable.ic_menu) { showMenu(it) }
+        menuBtn.contentDescription = "menu"
 
         val order: List<View> = if (rtl) listOf(menuBtn, tabsBox, homeBtn, fwdBtn, backBtn)
                     else listOf(backBtn, fwdBtn, homeBtn, tabsBox, menuBtn)
@@ -625,6 +636,14 @@ class MainActivity : BaseActivity() {
 
         tabsOverlay = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        if (Dlg.animOn(this)) {
+            overlay.alpha = 0f
+            col.scaleX = 0.98f
+            col.scaleY = 0.98f
+            overlay.animate().alpha(1f).setDuration(160).start()
+            col.animate().scaleX(1f).scaleY(1f).setDuration(200)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+        }
     }
 
     private fun closeTabsOverlay() {
@@ -730,15 +749,17 @@ class MainActivity : BaseActivity() {
     private fun tabCard(index: Int, t: Tab): View {
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.clipToOutline = true
+        card.clipToOutline = false
+        card.elevation = dp(3).toFloat()
         if (t.incognito) {
             val g = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.parseColor("#1B1626"), Color.parseColor("#110E18")))
-            g.cornerRadius = dp(16).toFloat()
-            g.setStroke(dp(1), Color.parseColor("#7C4DFF"))
+                intArrayOf(if (Pal.night(this)) Color.parseColor("#151517") else Color.parseColor("#FAFAFA"),
+                    if (Pal.night(this)) Color.parseColor("#0E0E10") else Color.parseColor("#F1F1F1")))
+            g.cornerRadius = dp(20).toFloat()
+            g.setStroke(dp(1), Pal.accent(this))
             card.background = g
         } else {
-            card.background = roundedBg(Pal.surface(this), dp(16).toFloat(), Pal.line(this), dp(1))
+            card.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
         }
         card.setOnClickListener {
             switchTab(index)
@@ -927,41 +948,27 @@ class MainActivity : BaseActivity() {
     private fun goForward() { if (tab().web.canGoForward()) tab().web.goForward() }
 
     private fun showMenu(anchor: View) {
-        val popup = PopupMenu(this, anchor)
-        popup.menu.add(0, 1, 0, getString(R.string.new_tab))
-        popup.menu.add(0, 2, 1, getString(R.string.incognito))
-        popup.menu.add(0, 3, 2, getString(R.string.reader))
-        popup.menu.add(0, 4, 3, getString(R.string.dark_sites))
-        popup.menu.add(0, 5, 4, getString(R.string.block_images))
-        popup.menu.add(0, 6, 5, getString(R.string.save_pdf))
-        popup.menu.add(0, 7, 6, getString(R.string.pip))
-        popup.menu.add(0, 8, 7, getString(R.string.fullscreen))
-        popup.menu.add(0, 9, 8, getString(R.string.install_site))
-        popup.menu.add(0, 10, 9, getString(R.string.downloads))
-        popup.menu.add(0, 11, 10, getString(R.string.history))
-        popup.menu.add(0, 12, 11, getString(R.string.desktop_site))
-        popup.menu.add(0, 13, 12, getString(R.string.settings))
-        popup.menu.add(0, 14, 13, getString(R.string.close))
-        popup.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> newTab(null, false)
-                2 -> newTab(null, true)
-                3 -> tab().web.evaluateJavascript(Reader.JS, null)
-                4 -> { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() }
-                5 -> { Prefs.setBlockImages(this, !Prefs.blockImages(this)); tab().web.settings.blockNetworkImage = Prefs.blockImages(this); tab().web.reload() }
-                6 -> savePdf()
-                7 -> enterPip()
-                8 -> toggleFullscreen()
-                9 -> installSite()
-                10 -> startActivity(Intent(this, DownloadsActivity::class.java))
-                11 -> startActivity(Intent(this, HistoryActivity::class.java))
-                12 -> toggleDesktop()
-                13 -> startActivity(Intent(this, SettingsActivity::class.java))
-                else -> closeTab(current)
-            }
-            true
-        }
-        popup.show()
+        val items = listOf(
+            getString(R.string.new_tab) to { newTab(null, false) },
+            getString(R.string.incognito) to { newTab(null, true) },
+            getString(R.string.reader) to { tab().web.evaluateJavascript(Reader.JS, null) },
+            getString(R.string.dark_sites) to { Prefs.setDarkSites(this, !Prefs.darkSites(this)); tab().web.reload() },
+            getString(R.string.block_images) to {
+                Prefs.setBlockImages(this, !Prefs.blockImages(this))
+                tab().web.settings.blockNetworkImage = Prefs.blockImages(this)
+                tab().web.reload()
+            },
+            getString(R.string.save_pdf) to { savePdf() },
+            getString(R.string.pip) to { enterPip() },
+            getString(R.string.fullscreen) to { toggleFullscreen() },
+            getString(R.string.install_site) to { installSite() },
+            getString(R.string.downloads) to { startActivity(Intent(this, DownloadsActivity::class.java)) },
+            getString(R.string.history) to { startActivity(Intent(this, HistoryActivity::class.java)) },
+            getString(R.string.desktop_site) to { toggleDesktop() },
+            getString(R.string.settings) to { startActivity(Intent(this, SettingsActivity::class.java)) },
+            getString(R.string.close) to { closeTab(current) }
+        )
+        Dlg.menuOverlay(this, root, anchor, items)
     }
 
     private fun toggleDesktop() {
@@ -1107,13 +1114,14 @@ class MainActivity : BaseActivity() {
         mediaRowViews.clear()
 
         val overlay = FrameLayout(this)
-        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.setBackgroundColor(Color.TRANSPARENT)
         overlay.isClickable = true
         overlay.setOnClickListener { closeMediaSheet() }
 
         val sheet = LinearLayout(this)
         sheet.orientation = LinearLayout.VERTICAL
         sheet.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        sheet.elevation = dp(16).toFloat()
         sheet.isClickable = true
         overlay.addView(sheet, FrameLayout.LayoutParams(-1, -2).also { it.gravity = Gravity.BOTTOM })
 
@@ -1281,6 +1289,12 @@ class MainActivity : BaseActivity() {
 
         mediaSheetView = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        if (Dlg.animOn(this)) {
+            sheet.translationY = dp(70).toFloat()
+            sheet.alpha = 0f
+            sheet.animate().translationY(0f).alpha(1f).setDuration(240)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+        }
         tickProgress()
     }
 
@@ -1437,11 +1451,10 @@ class MainActivity : BaseActivity() {
 
     private fun pickQuality(item: MediaItem) {
         val opts = arrayOf(getString(R.string.best_available), "1080p", "720p", "480p", "360p")
-        AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-            .setItems(opts) { _, i ->
-                mediaQuality[item.url] = opts[i]
-                buildMediaSheet(cleanMedia())
-            }.show()
+        Dlg.list(this, getString(R.string.pick_quality), opts.toList()) { i ->
+            mediaQuality[item.url] = opts[i]
+            buildMediaSheet(cleanMedia())
+        }
     }
 
     private fun kindLabel(kind: String): String = when (kind) {
@@ -1690,13 +1703,12 @@ class MainActivity : BaseActivity() {
         val src = resolveUrl(item.url)
         if (!src.contains(".m3u8")) {
             val opts = arrayOf(getString(R.string.quality_original), getString(R.string.quality_audio))
-            AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                .setItems(opts) { _, i ->
-                    if (i == 0) downloadDirect(item) else {
-                        Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
-                        toast(getString(R.string.downloads_started))
-                    }
-                }.show()
+            Dlg.list(this, getString(R.string.pick_quality), opts.toList()) { i ->
+                if (i == 0) downloadDirect(item) else {
+                    Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
+                    toast(getString(R.string.downloads_started))
+                }
+            }
             return
         }
         toast(getString(R.string.reading_qualities))
@@ -1704,23 +1716,21 @@ class MainActivity : BaseActivity() {
             val variants = runCatching { Downloads.parseMaster(src) }.getOrDefault(emptyList())
             runOnUiThread {
                 if (variants.isEmpty()) {
-                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(arrayOf(getString(R.string.best_quality), getString(R.string.audio_only))) { _, i ->
-                            val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
-                            Downloads.add(src, kind, nameFor(item, kind), "auto")
-                            toast(getString(R.string.downloads_started))
-                        }.show()
+                    Dlg.list(this, getString(R.string.pick_quality),
+                        listOf(getString(R.string.best_quality), getString(R.string.audio_only))) { i ->
+                        val kind = if (i == 0) DlKind.HLS else DlKind.AUDIO
+                        Downloads.add(src, kind, nameFor(item, kind), "auto")
+                        toast(getString(R.string.downloads_started))
+                    }
                 } else {
-                    AlertDialog.Builder(this).setTitle(getString(R.string.pick_quality))
-                        .setItems(variants.map { it.second }.toTypedArray()) { _, i ->
-                            Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
-                            toast(getString(R.string.downloads_started))
-                        }
-                        .setNegativeButton(getString(R.string.audio_only)) { _, _ ->
+                    Dlg.list(this, getString(R.string.pick_quality), variants.map { it.second },
+                        getString(R.string.audio_only) to {
                             Downloads.add(src, DlKind.AUDIO, nameFor(item, DlKind.AUDIO), "auto")
                             toast(getString(R.string.downloads_started))
-                        }
-                        .show()
+                        }) { i ->
+                        Downloads.add(src, DlKind.HLS, nameFor(item, DlKind.HLS), variants[i].second)
+                        toast(getString(R.string.downloads_started))
+                    }
                 }
             }
         }.start()
@@ -2036,13 +2046,14 @@ class MainActivity : BaseActivity() {
         closeShortcutDialog()
 
         val overlay = FrameLayout(this)
-        overlay.setBackgroundColor(Color.parseColor("#99000000"))
+        overlay.setBackgroundColor(Color.TRANSPARENT)
         overlay.isClickable = true
         overlay.setOnClickListener { closeShortcutDialog() }
 
         val card = LinearLayout(this)
         card.orientation = LinearLayout.VERTICAL
-        card.background = roundedBg(Pal.surface(this), dp(24).toFloat(), Pal.line(this), dp(1))
+        card.background = roundedBg(Pal.surface(this), dp(20).toFloat(), Pal.line(this), dp(1))
+        card.elevation = dp(16).toFloat()
         card.setPadding(dp(20), dp(20), dp(20), dp(20))
         card.isClickable = true
         val clp = FrameLayout.LayoutParams(-1, -2)
@@ -2242,10 +2253,7 @@ class MainActivity : BaseActivity() {
 
         shortcutDialog = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        card.scaleX = 0.92f
-        card.scaleY = 0.92f
-        card.alpha = 0f
-        card.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(220).start()
+        Dlg.enter(this, card)
         nameIn.requestFocus()
     }
 
@@ -2254,6 +2262,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        Zoom.remove(onZoom)
         if (Prefs.clearOnExit(this)) {
             CookieManager.getInstance().removeAllCookies(null)
             CookieManager.getInstance().flush()

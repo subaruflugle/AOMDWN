@@ -20,12 +20,7 @@ class StatsActivity : BaseActivity() {
         col.setPadding(dp(16), dp(14), dp(16), dp(24))
         scroll.addView(col)
 
-        val head = TextView(this)
-        head.text = getString(R.string.stats)
-        head.setTextColor(Pal.text(this))
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-        head.setPadding(dp(4), dp(4), dp(4), dp(14))
-        col.addView(head)
+        col.addView(Ui.header(this, getString(R.string.stats), getString(R.string.back)) { finish() })
 
         big(col, Stats.blockedTotal(this).toString(), getString(R.string.stats_all))
         big(col, Stats.blockedToday(this).toString(), getString(R.string.stats_today))
@@ -48,9 +43,7 @@ class StatsActivity : BaseActivity() {
         if (Prefs.lang(this) == "ar") Stats.humanAr(this, b) else Stats.human(b)
 
     private fun big(parent: LinearLayout, value: String, label: String) {
-        val box = LinearLayout(this)
-        box.orientation = LinearLayout.VERTICAL
-        box.setBackgroundColor(Pal.surface(this))
+        val box = Ui.card(this)
         box.setPadding(dp(16), dp(18), dp(16), dp(18))
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.setMargins(0, 0, 0, dp(10))
@@ -69,10 +62,9 @@ class StatsActivity : BaseActivity() {
     }
 
     private fun row(parent: LinearLayout, label: String, value: String) {
-        val r = LinearLayout(this)
+        val r = Ui.card(this)
         r.orientation = LinearLayout.HORIZONTAL
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setBackgroundColor(Pal.surface(this))
         r.setPadding(dp(14), dp(14), dp(14), dp(14))
         val lp = LinearLayout.LayoutParams(-1, -2)
         lp.setMargins(0, 0, 0, dp(6))
