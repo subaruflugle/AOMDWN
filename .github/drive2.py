@@ -93,6 +93,28 @@ def tap_text(label):
     tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "row:" + label)
     return True
 
+def allow_notif():
+    for n in nodes(dump()):
+        if n["text"].strip() in ("Allow", "السماح"):
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "notif-allow"); time.sleep(2); return True
+    return False
+
+def wait_for(pred, seconds=20, step=2):
+    end = time.time() + seconds
+    while time.time() < end:
+        if pred(): return True
+        time.sleep(step)
+    return False
+
+def has_desc(prefix):
+    return any(n["desc"].startswith(prefix) for n in nodes(dump()))
+
+def tap_desc(prefix):
+    for n in nodes(dump()):
+        if n["desc"].startswith(prefix):
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, prefix); return True
+    print("NO-DESC", prefix, flush=True); return False
+
 def tap_exact(label):
     for n in nodes(dump()):
         if n["text"].strip() == label:
@@ -274,28 +296,29 @@ sh("shell", "am", "start", "-a", "android.intent.action.VIEW",
    "-d", "https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.12/AOMDWN-1.4.12.apk",
    "-n", PKG + "/.MainActivity")
 time.sleep(25)
-sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(5)
+sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(4)
+allow_notif()
+sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(4)
+print("DL-ROWS", wait_for(lambda: has_desc("share:"), 20), flush=True)
 shot("22-downloads-actions")
-print("DL-ROWS", sum(1 for n in nodes(dump()) if n["desc"].startswith("share:")), flush=True)
-for n in nodes(dump()):
-    if n["desc"].startswith("share:"):
-        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "share"); break
-time.sleep(4); shot("23-share-sheet")
-back(); time.sleep(2)
-for n in nodes(dump()):
-    if n["desc"].startswith("delete:"):
-        b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "delete"); break
-time.sleep(2); shot("24-dlg-delete")
-back(); time.sleep(1)
+if tap_desc("share:"):
+    time.sleep(5); shot("23-share-sheet")
+    back(); time.sleep(2)
+if tap_desc("delete:"):
+    time.sleep(2); shot("24-dlg-delete")
+    if tap_exact("حذف"):
+        time.sleep(2); shot("24b-after-delete")
+        print("DL-AFTER-DELETE rows=", has_desc("share:"), flush=True)
 
 # ---------------------------------------------------------------- the in-app updater
 sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(5)
 open_settings(); to_top()
 if tap_text("تحديث التطبيق"):
-    time.sleep(8); shot("25-update-offer")
-    print("OFFER", "تحديث متاح" in dump(), flush=True)
-    if tap_exact("تنزيل"):
-        time.sleep(5); shot("26-update-progress")
+    ok = wait_for(lambda: "تحديث متاح" in dump(), 25)
+    print("OFFER", ok, flush=True)
+    shot("25-update-offer")
+    if ok and tap_exact("تنزيل"):
+        time.sleep(3); shot("26-update-progress")
         time.sleep(30); shot("27-update-after-download")
         x = dump()
         print("AFTER-DL permission-dialog", "السماح" in x, "installer", "packageinstaller" in x.lower(), flush=True)
