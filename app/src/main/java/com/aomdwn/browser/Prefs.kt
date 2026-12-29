@@ -13,6 +13,9 @@ object Prefs {
     fun cookies(c: Context) = sp(c).getBoolean("cookies", true)
     fun setCookies(c: Context, v: Boolean) = sp(c).edit().putBoolean("cookies", v).apply()
 
+    fun updateCheckAt(c: Context) = sp(c).getLong("update_check", 0L)
+    fun setUpdateCheckAt(c: Context, v: Long) = sp(c).edit().putLong("update_check", v).apply()
+
     fun font(c: Context) = sp(c).getInt("font", 100)
     fun setFont(c: Context, v: Int) = sp(c).edit().putInt("font", v).apply()
 

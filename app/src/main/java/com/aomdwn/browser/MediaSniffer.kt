@@ -61,11 +61,26 @@ object MediaSniffer {
     var imgs = [];
     docs.forEach(function(d){ try { d.querySelectorAll('img').forEach(function(i){ imgs.push([i, d.baseURI]); }); } catch(e){} });
     var big = 0;
+    // Decoration is not a download: logos, icons, avatars, spacers and small thumbnails are skipped,
+    // so a page with nothing but chrome does not light up the floating button.
+    function junk(im){
+      try {
+        var src = im.currentSrc || im.getAttribute('src') || '';
+        if (/\.svg(\?|$)/i.test(src)) return true;
+        if (im.closest('header, nav, footer, aside, [role="banner"], [role="navigation"], [class*="logo"], [class*="avatar"], [class*="icon"], [class*="sprite"], [class*="badge"], [class*="emoji"]')) return true;
+        var w = im.naturalWidth, h = im.naturalHeight;
+        if (w < 200 || h < 120) return true;
+        if (w * h < 200000) return true;
+        return false;
+      } catch(e){ return true; }
+    }
     imgs.forEach(function(pair){
       var im = pair[0];
       var inFig = false;
       try { inFig = !!(im.closest('figure') || im.closest('.thumb') || im.closest('.thumbinner')); } catch(e){}
-      if ((im.naturalWidth >= 400 || (inFig && im.naturalWidth >= 180)) && big < 20) { add('image', im.currentSrc || im.getAttribute('src'), im.alt||'', 0, pair[1]); big++; }
+      if (junk(im)) return;
+      var ok = inFig ? (im.naturalWidth >= 300) : (im.naturalWidth >= 700 && im.naturalHeight >= 400);
+      if (ok && big < 20) { add('image', im.currentSrc || im.getAttribute('src'), im.alt||'', 0, pair[1]); big++; }
     });
     var seen = {}, uniq = [];
     out.forEach(function(o){ if(!seen[o.url]){ seen[o.url]=1; uniq.push(o); } });

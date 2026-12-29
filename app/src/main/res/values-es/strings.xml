@@ -171,4 +171,16 @@
     <string name="cancel">Cancelar</string>
     <string name="pick_folder">Elegir carpeta</string>
     <string name="ok">Aceptar</string>
+    <string name="share">Compartir</string>
+    <string name="delete">Eliminar</string>
+    <string name="update_app">Actualizar app</string>
+    <string name="update_available">Actualización disponible</string>
+    <string name="update_body">Ya salió la versión %s. ¿Descargar e instalar?</string>
+    <string name="later">Más tarde</string>
+    <string name="up_to_date">Tienes la última versión (%s)</string>
+    <string name="downloading">Descargando %1$d%%</string>
+    <string name="install_permission">Android necesita permiso para que AOMDWN instale aplicaciones y así terminar la actualización.</string>
+    <string name="allow">Permitir</string>
+    <string name="update_failed">La descarga falló. Inténtalo otra vez.</string>
+    <string name="checking">Buscando actualización…</string>
 </resources>

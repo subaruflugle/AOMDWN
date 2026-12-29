@@ -93,6 +93,34 @@ def tap_text(label):
     tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "row:" + label)
     return True
 
+def allow_notif():
+    for n in nodes(dump()):
+        if n["text"].strip() in ("Allow", "السماح"):
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "notif-allow"); time.sleep(2); return True
+    return False
+
+def wait_for(pred, seconds=20, step=2):
+    end = time.time() + seconds
+    while time.time() < end:
+        if pred(): return True
+        time.sleep(step)
+    return False
+
+def has_desc(prefix):
+    return any(n["desc"].startswith(prefix) for n in nodes(dump()))
+
+def tap_desc(prefix):
+    for n in nodes(dump()):
+        if n["desc"].startswith(prefix):
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, prefix); return True
+    print("NO-DESC", prefix, flush=True); return False
+
+def tap_exact(label):
+    for n in nodes(dump()):
+        if n["text"].strip() == label:
+            b = n["b"]; tap((b[0] + b[2]) // 2, (b[1] + b[3]) // 2, "exact:" + label); return True
+    print("NO-EXACT", label, flush=True); return False
+
 def state(tag):
     ss = switches(dump())
     print("STATE-" + tag, " | ".join("%s=%s" % (s["label"], s["checked"]) for s in ss), flush=True)
@@ -166,9 +194,9 @@ for attempt in range(3):
     if loaded: break
 shot("01-page-100"); prefs("p100")
 open_settings(); shot("02-settings-top")
-seek("max", "max"); back(); shot("03-page-max")
-open_settings(); seek("min", "min"); back(); shot("04-page-min")
-open_settings(); seek("mid", "mid"); back(); shot("05-page-100-again")
+seek("max", "200"); back(); shot("03-page-200")
+open_settings(); seek("min", "50"); back(); shot("04-page-50")
+open_settings(); seek("mid", "100"); back(); shot("05-page-100-again")
 
 # ---------------------------------------------------------------- every switch, one at a time
 open_settings(); shot("06-settings-start")
@@ -262,4 +290,56 @@ for n in nodes(dump()):
 time.sleep(2)
 print("TABS-OPENED", opened_tabs, flush=True)
 shot("21-tabs")
+# ---------------------------------------------------------------- downloads: share and delete on a row
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(4)
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW",
+   "-d", "https://github.com/subaruflugle/AOMDWN/releases/download/v1.4.12/AOMDWN-1.4.12.apk",
+   "-n", PKG + "/.MainActivity")
+time.sleep(25)
+sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(4)
+allow_notif()
+sh("shell", "am", "start", "-n", PKG + "/.DownloadsActivity"); time.sleep(4)
+print("DL-ROWS", wait_for(lambda: has_desc("share:"), 20), flush=True)
+shot("22-downloads-actions")
+if tap_desc("share:"):
+    time.sleep(5); shot("23-share-sheet")
+    back(); time.sleep(2)
+if tap_desc("delete:"):
+    time.sleep(2); shot("24-dlg-delete")
+    if tap_exact("حذف"):
+        time.sleep(2); shot("24b-after-delete")
+        print("DL-AFTER-DELETE rows=", has_desc("share:"), flush=True)
+
+# ---------------------------------------------------------------- the in-app updater
+sh("shell", "am", "start", "-n", PKG + "/.MainActivity"); time.sleep(5)
+open_settings(); to_top()
+if tap_text("تحديث التطبيق"):
+    ok = wait_for(lambda: "تحديث متاح" in dump(), 25)
+    print("OFFER", ok, flush=True)
+    shot("25-update-offer")
+    if ok and tap_exact("تنزيل"):
+        time.sleep(3); shot("26-update-progress")
+        time.sleep(30); shot("27-update-after-download")
+        x = dump()
+        print("AFTER-DL permission-dialog", "السماح" in x, "installer", "packageinstaller" in x.lower(), flush=True)
+        if tap_exact("السماح"):
+            time.sleep(4); shot("28-unknown-sources"); back(); time.sleep(4)
+            shot("29-installer")
+        print("INSTALLER-VISIBLE", "packageinstaller" in dump().lower(), flush=True)
+# ---------------------------------------------------------------- the floating button only when there is something
+def has_fab():
+    return any(n["desc"] == "fab-download" for n in nodes(dump()))
+
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://example.com", "-n", PKG + "/.MainActivity")
+time.sleep(12); dismiss_anr()
+print("FAB-PLAIN-PAGE", has_fab(), flush=True)
+shot("30-plain-page")
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://en.wikipedia.org/wiki/Cat", "-n", PKG + "/.MainActivity")
+time.sleep(15); dismiss_anr()
+print("FAB-MEDIA-PAGE", has_fab(), flush=True)
+shot("31-media-page")
+sh("shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", "https://example.com", "-n", PKG + "/.MainActivity")
+time.sleep(12); dismiss_anr()
+print("FAB-BACK-TO-PLAIN", has_fab(), flush=True)
+shot("32-back-to-plain")
 print("DONE", flush=True)
