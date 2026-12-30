@@ -23,7 +23,6 @@ class AomVpnService : VpnService() {
     private var controller: Libv2ray.CoreController? = null
     private var worker: Thread? = null
     private val stopFlag = AtomicBoolean(false)
-    private var hevStarted = false
     private var activeCode = ""
 
     private val handler = object : Libv2ray.CoreCallbackHandler {
@@ -120,7 +119,21 @@ class AomVpnService : VpnService() {
                 return@Thread
             }
             tun = fd
-            startHev(fd)
+            // The core reads the tun descriptor from its environment, so the loop that found a
+            // working node is stopped and started again with the tun inbound in the config.
+            try {
+                controller?.stopLoop()
+            } catch (_: Throwable) {
+            }
+            controller = null
+            try {
+                val c = Libv2ray.newCoreController(handler)
+                controller = c
+                c.startLoop(Vpn.config(node, true), fd.fd)
+            } catch (_: Throwable) {
+                fail("الكور مش قادر يفتح النفق")
+                return@Thread
+            }
             setWebViewProxy(true)
             Vpn.state = Vpn.CONNECTED
             Vpn.status = "متصل"
@@ -130,27 +143,6 @@ class AomVpnService : VpnService() {
                 Vpn.exitLoc = t2.second
             }
         }.also { it.start() }
-    }
-
-    private fun startHev(fd: ParcelFileDescriptor) {
-        val cfg = buildString {
-            appendLine("tunnel:")
-            appendLine("  mtu: 1500")
-            appendLine("  ipv4: 198.18.0.1")
-            appendLine("socks5:")
-            appendLine("  port: " + Vpn.SOCKS_PORT)
-            appendLine("  address: 127.0.0.1")
-            appendLine("  udp: 'udp'")
-            appendLine("misc:")
-            appendLine("  log-level: warn")
-        }
-        val f = File(filesDir, "hev.yaml")
-        f.writeText(cfg)
-        hevStarted = try {
-            hev.htproxy.TProxyService.TProxyStartService(f.absolutePath, fd.fd)
-        } catch (_: Throwable) {
-            false
-        }
     }
 
     private fun setWebViewProxy(on: Boolean) {
@@ -181,13 +173,6 @@ class AomVpnService : VpnService() {
         try {
             setWebViewProxy(false)
         } catch (_: Throwable) {
-        }
-        if (hevStarted) {
-            try {
-                hev.htproxy.TProxyService.TProxyStopService()
-            } catch (_: Throwable) {
-            }
-            hevStarted = false
         }
         try {
             controller?.stopLoop()

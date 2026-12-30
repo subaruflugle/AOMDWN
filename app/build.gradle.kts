@@ -9,7 +9,7 @@ android {
 
     defaultConfig {
         applicationId = "com.aomdwn.browser"
-        minSdk = 23
+        minSdk = 24
         targetSdk = 34
         versionCode = 34
         versionName = "2.0.0"
@@ -53,10 +53,9 @@ android {
 }
 
 dependencies {
-    // The tunnel: Xray core (LGPL-3.0) and hev-socks5-tunnel (MIT). Both are downloaded by CI
-    // into app/libs, so the repository does not carry 60 MB of binaries.
+    // The tunnel: Xray core (LGPL-3.0) with its own tun inbound. CI downloads the AAR into
+    // app/libs, so the repository does not carry 60 MB of binaries.
     implementation(files("libs/libv2ray.aar"))
-    implementation(files("libs/hev-socks5-tunnel.aar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")

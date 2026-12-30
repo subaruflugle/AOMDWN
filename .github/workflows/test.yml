@@ -15,7 +15,6 @@ jobs:
         run: |
           mkdir -p app/libs
           curl -sSL -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.22/libv2ray.aar
-          curl -sSL -o app/libs/hev-socks5-tunnel.aar https://github.com/heiher/hev-socks5-tunnel/releases/download/snapshot/hev-socks5-tunnel.aar
           ls -l app/libs
 
       - name: Set up JDK 17

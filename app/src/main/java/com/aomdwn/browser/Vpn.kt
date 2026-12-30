@@ -226,18 +226,27 @@ object Vpn {
         else -> cc
     }
 
-    fun config(node: Node): String {
+    fun config(node: Node, withTun: Boolean = false): String {
         val inbound = JSONObject()
             .put("tag", "socks").put("listen", "127.0.0.1").put("port", SOCKS_PORT)
             .put("protocol", "socks")
             .put("settings", JSONObject().put("auth", "noauth").put("udp", true))
             .put("sniffing", JSONObject().put("enabled", true)
                 .put("destOverride", JSONArray().put("http").put("tls")))
+        val inbounds = JSONArray().put(inbound)
+        if (withTun) {
+            inbounds.put(
+                JSONObject().put("tag", "tun").put("protocol", "tun")
+                    .put("settings", JSONObject().put("name", "xray0").put("MTU", 1500))
+                    .put("sniffing", JSONObject().put("enabled", true)
+                        .put("destOverride", JSONArray().put("http").put("tls")))
+            )
+        }
         val outbounds = JSONArray().put(JSONObject(node.out))
             .put(JSONObject().put("tag", "direct").put("protocol", "freedom"))
         return JSONObject()
             .put("log", JSONObject().put("loglevel", "warning"))
-            .put("inbounds", JSONArray().put(inbound))
+            .put("inbounds", inbounds)
             .put("outbounds", outbounds)
             .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", JSONArray()))
             .toString()

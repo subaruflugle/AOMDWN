@@ -5,3 +5,6 @@ local.properties
 .idea/
 out/
 *.apk
+
+# the tunnel AARs are downloaded by CI, never committed
+app/libs/
