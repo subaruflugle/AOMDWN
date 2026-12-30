@@ -48,7 +48,12 @@ android {
     kotlinOptions { jvmTarget = "17" }
 
     defaultConfig {
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // x86_64 is only for the emulator build; a phone gets the two ARM ABIs, which keeps the
+        // APK about 40 MB smaller than carrying the x86 build of the core as well.
+        ndk {
+            abiFilters += if (project.hasProperty("emu")) listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            else listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 }
 

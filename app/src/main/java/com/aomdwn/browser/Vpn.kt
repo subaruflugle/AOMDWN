@@ -90,7 +90,6 @@ object Vpn {
                     "ss" -> ssOut(rest)
                     "vmess" -> vmessOut(rest)
                     "trojan" -> trojanOut(rest, "trojan")
-                    "vless" -> trojanOut(rest, "vless")
                     else -> return@forEach
                 } ?: return@forEach
                 out.add(Node(cc, tag, ob.toString()))
@@ -117,10 +116,10 @@ object Vpn {
         val pass = userinfo.substringAfter(':', "")
         val host = hostport.substringBeforeLast(':')
         val port = hostport.substringAfterLast(':').toIntOrNull() ?: return null
-        val server = JSONObject()
-            .put("address", host).put("port", port).put("method", method).put("password", pass)
+        // Xray 26 takes the server fields flat inside "settings"; the old "servers" array is gone.
         return JSONObject().put("tag", "proxy").put("protocol", "shadowsocks")
-            .put("settings", JSONObject().put("servers", JSONArray().put(server)))
+            .put("settings", JSONObject().put("address", host).put("port", port)
+                .put("method", method).put("password", pass))
     }
 
     private fun vmessOut(rest: String): JSONObject? {
@@ -128,12 +127,11 @@ object Vpn {
         val host = q(j.optString("add"))
         val port = q(j.optString("port")).toIntOrNull() ?: return null
         if (host.isEmpty()) return null
-        val user = JSONObject().put("id", q(j.optString("id"))).put("alterId", q(j.optString("aid")).toIntOrNull() ?: 0)
-            .put("security", q(j.optString("scy")).ifEmpty { "auto" })
-        val vnext = JSONObject().put("address", host).put("port", port)
-            .put("users", JSONArray().put(user))
         val ob = JSONObject().put("tag", "proxy").put("protocol", "vmess")
-            .put("settings", JSONObject().put("vnext", JSONArray().put(vnext)))
+            .put("settings", JSONObject().put("address", host).put("port", port)
+                .put("id", q(j.optString("id")))
+                .put("alterId", q(j.optString("aid")).toIntOrNull() ?: 0)
+                .put("security", q(j.optString("scy")).ifEmpty { "auto" }))
         val net = q(j.optString("net"))
         val tls = q(j.optString("tls"))
         val stream = JSONObject().put("network", net.ifEmpty { "tcp" })
@@ -154,14 +152,11 @@ object Vpn {
         val sni = u.getQueryParameter("sni") ?: u.getQueryParameter("host") ?: host
         val net = u.getQueryParameter("type") ?: "tcp"
         val path = u.getQueryParameter("path") ?: "/"
-        val server = JSONObject().put("address", host).put("port", port)
-        if (proto == "trojan") server.put("password", id) else server.put("id", id).put("encryption", "none")
         val ob = JSONObject().put("tag", "proxy").put("protocol", proto)
-            .put("settings", JSONObject().put("servers", JSONArray().put(server)))
+            .put("settings", JSONObject().put("address", host).put("port", port).put("password", id))
+        // Xray rejects a trojan outbound without an explicit TLS layer, even for a plain server.
         val stream = JSONObject().put("network", net)
-        if (u.getQueryParameter("security") != "none") {
-            stream.put("security", "tls").put("tlsSettings", JSONObject().put("serverName", sni))
-        }
+            .put("security", "tls").put("tlsSettings", JSONObject().put("serverName", sni))
         if (net == "ws") stream.put("wsSettings", JSONObject().put("path", path)
             .put("headers", JSONObject().put("Host", u.getQueryParameter("host") ?: host)))
         ob.put("streamSettings", stream)
@@ -253,8 +248,7 @@ object Vpn {
     }
 
     fun http(url: String, proxy: Proxy?, timeoutMs: Int): String {
-        val conn = URL(url).openConnection() as HttpURLConnection
-        if (proxy != null) conn.proxy = proxy
+        val conn = (if (proxy != null) URL(url).openConnection(proxy) else URL(url).openConnection()) as HttpURLConnection
         conn.connectTimeout = timeoutMs
         conn.readTimeout = timeoutMs
         conn.instanceFollowRedirects = true

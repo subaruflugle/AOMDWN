@@ -34,7 +34,7 @@ jobs:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
 
       - name: Build the test APK
-        run: gradle assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace -Pemu
         env:
           AOMDWN_STORE_FILE: ${{ runner.temp }}/aomdwn.jks
           AOMDWN_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}

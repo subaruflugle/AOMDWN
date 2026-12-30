@@ -47,7 +47,7 @@ class VpnActivity : BaseActivity() {
         warn.setPadding(dp(14), dp(12), dp(14), dp(12))
         warn.layoutParams = LinearLayout.LayoutParams(-1, -2).also { it.setMargins(0, 0, 0, dp(10)) }
         val wt = Ui.text(this, getString(R.string.vpn_warning), 11f, Pal.muted(this))
-        wt.lineSpacingExtra = dp(3).toFloat()
+        wt.setLineSpacing(0f, 1.25f)
         warn.addView(wt)
         col.addView(warn)
 

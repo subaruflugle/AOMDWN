@@ -7,6 +7,8 @@ import android.os.ParcelFileDescriptor
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
 import libv2ray.Libv2ray
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -20,12 +22,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 class AomVpnService : VpnService() {
 
     private var tun: ParcelFileDescriptor? = null
-    private var controller: Libv2ray.CoreController? = null
+    private var controller: CoreController? = null
     private var worker: Thread? = null
     private val stopFlag = AtomicBoolean(false)
     private var activeCode = ""
 
-    private val handler = object : Libv2ray.CoreCallbackHandler {
+    private val handler = object : CoreCallbackHandler {
         override fun onEmitStatus(code: Long, message: String?): Long = 0L
         override fun shutdown(): Long = 0L
         override fun startup(): Long = 0L
@@ -68,6 +70,7 @@ class AomVpnService : VpnService() {
                 return@Thread
             }
             var ok = false
+            var chosen: Vpn.Node? = null
             for ((i, node) in list.withIndex()) {
                 if (stopFlag.get()) return@Thread
                 Vpn.lastTried = i + 1
@@ -84,6 +87,7 @@ class AomVpnService : VpnService() {
                 if (t != null) {
                     Vpn.exitIp = t.first
                     Vpn.exitLoc = t.second
+                    chosen = node
                     ok = true
                     break
                 }
@@ -94,11 +98,12 @@ class AomVpnService : VpnService() {
                 controller = null
             }
             if (stopFlag.get()) return@Thread
-            if (!ok) {
+            val node = chosen
+            if (!ok || node == null) {
                 fail("السيرفرات اللي في الدولة دي مش شغالة دلوقتي — جرّب دولة تانية أو حدّث القائمة")
                 return@Thread
             }
-            val builder = VpnService.Builder()
+            val builder = Builder()
                 .setSession("AOMDWN")
                 .setMtu(1500)
                 .addAddress("198.18.0.1", 30)
