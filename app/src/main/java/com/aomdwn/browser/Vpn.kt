@@ -279,7 +279,7 @@ object Vpn {
 
     fun start(c: Context, cc: String) {
         val i = Intent(c, AomVpnService::class.java).setAction(ACTION_START).putExtra(EXTRA_CODE, cc)
-        androidx.core.content.ContextCompat.startForegroundService(c, i)
+        c.startService(i)
     }
 
     fun stop(c: Context) {

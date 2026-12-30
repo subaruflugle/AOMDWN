@@ -99,7 +99,7 @@ class AomVpnService : VpnService() {
                 fail("السيرفرات اللي في الدولة دي مش شغالة دلوقتي — جرّب دولة تانية أو حدّث القائمة")
                 return@Thread
             }
-            val builder = Builder()
+            val builder = VpnService.Builder()
                 .setSession("AOMDWN")
                 .setMtu(1500)
                 .addAddress("198.18.0.1", 30)
