@@ -989,6 +989,7 @@ class MainActivity : BaseActivity() {
             getString(R.string.downloads) to { startActivity(Intent(this, DownloadsActivity::class.java)) },
             getString(R.string.history) to { startActivity(Intent(this, HistoryActivity::class.java)) },
             getString(R.string.desktop_site) to { toggleDesktop() },
+            getString(R.string.vpn) to { startActivity(Intent(this, VpnActivity::class.java)) },
             getString(R.string.settings) to { startActivity(Intent(this, SettingsActivity::class.java)) },
             getString(R.string.close) to { closeTab(current) }
         )

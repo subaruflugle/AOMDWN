@@ -11,8 +11,8 @@ android {
         applicationId = "com.aomdwn.browser"
         minSdk = 23
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.9.9"
+        versionCode = 34
+        versionName = "2.0.0"
     }
 
     signingConfigs {
@@ -46,9 +46,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+
+    defaultConfig {
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+    }
 }
 
 dependencies {
+    // The tunnel: Xray core (LGPL-3.0) and hev-socks5-tunnel (MIT). Both are downloaded by CI
+    // into app/libs, so the repository does not carry 60 MB of binaries.
+    implementation(files("libs/libv2ray.aar"))
+    implementation(files("libs/hev-socks5-tunnel.aar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("androidx.webkit:webkit:1.11.0")

@@ -186,4 +186,17 @@
     <string name="allow">السماح</string>
     <string name="update_failed">التحميل فشل، جرّب تاني.</string>
     <string name="checking">بنشوف لو فيه تحديث…</string>
+    <string name="vpn">VPN</string>
+    <string name="vpn_warning">دي سيرفرات مجانية بتاعة ناس مش معروفين، والترافيك بيعدي عليهم. تنفع تفتح مواقع متقفلة، مش تنفع للبنك ولا لحساباتك المهمة. السيرفرات بتموت كل فترة، وكل ما القائمة تتحدّث بتتجدد لوحدها.</string>
+    <string name="vpn_refresh">تحديث القائمة</string>
+    <string name="vpn_loading">بيجيب السيرفرات…</string>
+    <string name="vpn_loaded">%1$d دولة · %2$d سيرفر</string>
+    <string name="vpn_load_failed">التحديث فشل: %1$s</string>
+    <string name="vpn_off">الـVPN مقفول</string>
+    <string name="vpn_connecting">بيتصل…</string>
+    <string name="vpn_connected">متصل</string>
+    <string name="vpn_failed">مش قادر يتصل</string>
+    <string name="vpn_exit">الـIP الجديد: %1$s · %2$s</string>
+    <string name="vpn_disconnect">اقفل الـVPN</string>
+    <string name="vpn_denied">مفيش إذن للـVPN</string>
 </resources>
