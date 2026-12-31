@@ -8,7 +8,8 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.aomdwn.browser"
+        // -Psideload builds a test package that installs next to the released app instead of over it.
+        applicationId = if (project.hasProperty("sideload")) "com.aomdwn.browser.test" else "com.aomdwn.browser"
         minSdk = 24
         targetSdk = 34
         versionCode = 34
