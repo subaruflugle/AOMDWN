@@ -1,71 +1,76 @@
-import os, re, subprocess, time
-OUT = "shots"; os.makedirs(OUT, exist_ok=True)
+import os, subprocess, time
+
+OUT = "shots"
+os.makedirs(OUT, exist_ok=True)
 PKG = "com.aomdwn.browser"
 
-def sh(*a, t=180):
+def sh(*a, t=120):
     try:
         return subprocess.run(["adb", *a], capture_output=True, text=True, timeout=t)
     except Exception as e:
-        class R: stdout = ""; stderr = str(e)
+        class R:
+            stdout = ""
+            stderr = str(e)
         return R()
 
 def shot(n):
     p = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=90).stdout
-    open(os.path.join(OUT, n + ".png"), "wb").write(p); print("shot", n, flush=True)
+    open(os.path.join(OUT, n + ".png"), "wb").write(p)
+    print("shot", n, len(p), flush=True)
 
-def dump():
-    sh("shell", "uiautomator", "dump", "/sdcard/ui.xml", t=90)
-    return sh("shell", "cat", "/sdcard/ui.xml", t=90).stdout
+def save(name, text):
+    open(os.path.join(OUT, name), "w").write(text or "")
+    print("saved", name, len(text or ""), flush=True)
 
-def nodes(x):
-    out = []
-    for m in re.finditer(r'<node[^>]*>', x):
-        s = m.group(0)
-        txt = re.search(r' text="([^"]*)"', s)
-        b = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s)
-        if b:
-            out.append(dict(text=(txt.group(1) if txt else ""), b=tuple(map(int, b.groups()))))
-    return out
+def tun_up():
+    r = sh("shell", "ip", "-o", "addr", "show", "tun0")
+    return "tun0" in (r.stdout or "")
 
-def tap_text(x, want, exact=False):
-    for n in nodes(x):
-        t = n["text"]
-        if not t: continue
-        if (t == want) or (not exact and want in t):
-            x1, y1, x2, y2 = n["b"]
-            print("TAP", want, "->", t, flush=True)
-            sh("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-            return True
-    return False
+def vpn_state():
+    return (sh("shell", "dumpsys", "connectivity").stdout or "")
+
+# The VPN consent dialog steals the tap. Granting the appop first means prepare() returns null
+# and the country tap goes straight to connecting.
+sh("shell", "appops", "set", PKG, "ACTIVATE_VPN", "allow")
 
 sh("shell", "settings", "put", "global", "window_animation_scale", "0")
-sh("shell", "am", "start", "-n", PKG + "/.VpnActivity")
-time.sleep(6)
+sh("am", "start", "-n", PKG + "/.VpnActivity")
+time.sleep(9)
 shot("vpn1_opening")
-x = dump()
-tap_text(x, "تحديث القائمة")
-time.sleep(22)
+
+# Make sure the list is at the top before tapping rows by position. The country rows are drawn
+# in order of server count, so the order can change between runs: try the ones we care about.
+for _ in range(4):
+    sh("shell", "input", "swipe", "540", "800", "540", "2000", "200")
+    time.sleep(0.5)
+time.sleep(1)
 shot("vpn2_countries")
-x = dump()
-open(os.path.join(OUT, "ui_countries.xml"), "w").write(x)
-tried = 0
-for want in ["ألمانيا", "هولندا", "أمريكا", "اليابان"]:
-    if tap_text(x, want):
-        tried += 1
+save("vpn2_countries.xml", sh("shell", "uiautomator", "dump", "/sdcard/ui.xml").stdout or "")
+
+# Row centres on a 1080x2400 screen, measured from the layout of this screen.
+rows = [("DE", 1697), ("NL", 1843), ("GB", 1553), ("US", 972), ("FR", 1930)]
+connected = False
+for name, y in rows:
+    print("tap", name, y, flush=True)
+    sh("shell", "input", "tap", "540", str(y))
+    time.sleep(4)
+    shot("vpn3_try_" + name)
+    for i in range(7):
+        time.sleep(5)
+        if tun_up():
+            connected = True
+            break
+        st = vpn_state()
+        if "VPN" in st and "CONNECTED" in st.upper():
+            connected = True
+            break
+    shot("vpn4_after_" + name)
+    if connected:
+        print("connected on", name, flush=True)
         break
-time.sleep(5)
-x = dump()
-# the system VPN consent dialog
-for label in ["OK", "موافق", "Allow", "السماح"]:
-    if tap_text(x, label, exact=True):
-        break
-time.sleep(4)
-shot("vpn3_connecting")
-for i in range(8):
-    time.sleep(6)
-    x = dump()
-    if "متصل" in x and "الـIP" in x:
-        break
-shot("vpn4_connected")
-open(os.path.join(OUT, "ui_connected.xml"), "w").write(x)
-print("tried a country:", tried, flush=True)
+
+time.sleep(3)
+shot("vpn5_final")
+save("vpn_ip.txt", sh("shell", "ip", "-o", "addr").stdout or "")
+save("vpn_state.txt", vpn_state())
+print("connected:", connected, flush=True)
