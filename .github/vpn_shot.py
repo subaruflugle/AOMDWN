@@ -34,9 +34,10 @@ def vpn_state():
 sh("shell", "appops", "set", PKG, "ACTIVATE_VPN", "allow")
 
 sh("shell", "settings", "put", "global", "window_animation_scale", "0")
-sh("am", "start", "-n", PKG + "/.VpnActivity")
+sh("shell", "am", "start", "-n", PKG + "/.VpnActivity")
 time.sleep(9)
 shot("vpn1_opening")
+print("top:", (sh("shell", "dumpsys", "activity", "activities").stdout or "").split("mResumedActivity")[-1][:120].strip(), flush=True)
 
 # Make sure the list is at the top before tapping rows by position. The country rows are drawn
 # in order of server count, so the order can change between runs: try the ones we care about.
