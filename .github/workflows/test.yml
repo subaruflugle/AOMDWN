@@ -67,6 +67,7 @@ jobs:
             mkdir -p shots
             adb install -r out/AOMDWN-test.apk
             python3 .github/drive2.py
+            python3 .github/vpn_shot.py || true
             adb logcat -d > shots/logcat.txt || true
             ls -l shots
 
